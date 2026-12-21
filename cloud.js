@@ -31,32 +31,42 @@ function withTimeout(promise, ms) {
 export function describeError(err) {
     const code = err?.code || "";
     const msg = String(err?.message || "");
+    if (err?.stage === "pobieranie SDK") return "nie pobrano Firebase";
     if (code === "permission-denied") return "brak uprawnień (reguły)";
     if (code === "not-found" || /does not exist/i.test(msg)) return "baza Firestore nie istnieje";
     if (code === "failed-precondition") return "baza nie jest gotowa";
     if (code === "timeout" || code === "unavailable") return "brak połączenia";
-    if (err instanceof TypeError && /fetch|import/i.test(msg)) return "nie pobrano Firebase";
+    if (err instanceof TypeError && /fetch/i.test(msg)) return "zablokowane połączenie";
     return (code || msg || "nieznany błąd").slice(0, 60);
 }
 
 // --- Połączenie ---
+async function step(stage, promise) {
+    try {
+        return await withTimeout(promise, TIMEOUT_MS);
+    } catch (err) {
+        err.stage = stage;
+        throw err;
+    }
+}
+
 export async function initCloud(onStatus) {
     onStatus("connecting", "łączenie…");
     try {
-        const appMod = await withTimeout(import(`${SDK_BASE}/firebase-app.js`), TIMEOUT_MS);
-        fs = await withTimeout(import(`${SDK_BASE}/firebase-firestore.js`), TIMEOUT_MS);
+        const appMod = await step("pobieranie SDK", import(`${SDK_BASE}/firebase-app.js`));
+        fs = await step("pobieranie SDK", import(`${SDK_BASE}/firebase-firestore-lite.js`));
         const app = appMod.initializeApp(firebaseConfig);
         db = fs.getFirestore(app);
 
         const probe = fs.query(fs.collection(db, "leaderboards", "london", "scores"), fs.limit(1));
-        await withTimeout(fs.getDocs(probe), TIMEOUT_MS);
+        await step("odczyt testowy", fs.getDocs(probe));
 
         online = true;
         onStatus("online", "online");
     } catch (err) {
         online = false;
         console.warn("[Chmura] Tryb lokalny:", err);
-        onStatus("error", describeError(err), `${err?.code || ""} ${err?.message || err}`.trim());
+        onStatus("error", describeError(err), `${err?.stage || "?"}: ${err?.code || ""} ${err?.message || err}`.trim());
     }
 }
 
