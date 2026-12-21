@@ -1,0 +1,17 @@
+{
+    "name": "Global Bartender Pro",
+    "short_name": "Bartender",
+    "description": "Mobilna gra zręcznościowo-pamięciowa: nalewaj, potrząsaj i serwuj drinki w barach z całego świata.",
+    "lang": "pl",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#1c0d0b",
+    "theme_color": "#1c0d0b",
+    "icons": [
+        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

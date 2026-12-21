@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Ranking
+    match /leaderboards/{barId}/scores/{scoreId} {
+      allow read: if barId in ['london', 'hawaii', 'tokyo'];
+
+      allow create: if barId in ['london', 'hawaii', 'tokyo']
+        && request.resource.data.keys().hasOnly(['name', 'score', 'orders', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'score', 'orders', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 18
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 7500
+        && request.resource.data.orders == 5
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // Reszta zablokowana
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

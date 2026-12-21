@@ -1,0 +1,13 @@
+# System i edytor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# Zależności
+node_modules/
+
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firestore-debug.log
