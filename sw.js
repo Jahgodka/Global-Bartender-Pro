@@ -1,5 +1,5 @@
 // --- Pliki aplikacji ---
-const CACHE_NAME = "gbp-v0.1.2";
+const CACHE_NAME = "gbp-v0.1.3";
 const APP_SHELL = [
     "./",
     "./index.html",

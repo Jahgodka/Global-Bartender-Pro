@@ -2,12 +2,12 @@
 const SDK_BASE = "https://www.gstatic.com/firebasejs/13.2.0";
 
 const firebaseConfig = {
-    apiKey: "AIzaSyDGDIgg_2IgIEHvGhC8tjZWb5aidLSeSho",
-    authDomain: "bartender-game-74288.firebaseapp.com",
-    projectId: "bartender-game-74288",
-    storageBucket: "bartender-game-74288.firebasestorage.app",
-    messagingSenderId: "622881723100",
-    appId: "1:622881723100:web:6c18ccc4f1dc51f1231a19"
+    apiKey: "AIzaSyCUTogIl_i77qfCQN7mm-aIEZt3GJBx6AY",
+    authDomain: "bartender-game-e4296.firebaseapp.com",
+    projectId: "bartender-game-e4296",
+    storageBucket: "bartender-game-e4296.firebasestorage.app",
+    messagingSenderId: "960575262142",
+    appId: "1:960575262142:web:86ebebf278d36c9b4f7def"
 };
 
 const TIMEOUT_MS = 8000;
