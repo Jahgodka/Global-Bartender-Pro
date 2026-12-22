@@ -24,7 +24,7 @@ export const LEVELS = [
             { id: "lemon", name: "Sok z Cytryny", color: "#f5e642", type: "liquid" },
             { id: "syrup", name: "Syrop Cukrowy", color: "#f7f1d0", type: "liquid" },
             { id: "soda", name: "Woda Sodowa", color: "#d6f5ff", type: "liquid", fizzy: true },
-            { id: "ice", name: "Kostki Lodu", color: "#ffffff", type: "extra", icon: "🧊" }
+            { id: "ice", name: "Kostki Lodu", color: "#ffffff", type: "extra" }
         ],
         recipes: [
             {
@@ -77,7 +77,7 @@ export const LEVELS = [
             { id: "grenadine", name: "Grenadyna", color: "#eb1c48", type: "liquid" },
             { id: "lime", name: "Sok z Limonki", color: "#b6e35a", type: "liquid" },
             { id: "orange", name: "Sok Pomarańcz.", color: "#ffa632", type: "liquid" },
-            { id: "ice", name: "Kruszony Lód", color: "#ffffff", type: "extra", icon: "🧊" }
+            { id: "ice", name: "Kruszony Lód", color: "#ffffff", type: "extra" }
         ],
         recipes: [
             {
@@ -131,7 +131,7 @@ export const LEVELS = [
             { id: "jwhisky", name: "Japońska Whisky", color: "#c8781a", type: "liquid" },
             { id: "plum", name: "Umeshu", color: "#c98a3c", type: "liquid" },
             { id: "lychee", name: "Likier Liczi", color: "#ffd6e0", type: "liquid" },
-            { id: "ice", name: "Kulki Lodu", color: "#ffffff", type: "extra", icon: "🧊" }
+            { id: "ice", name: "Kulki Lodu", color: "#ffffff", type: "extra" }
         ],
         recipes: [
             {

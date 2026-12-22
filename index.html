@@ -20,21 +20,12 @@
     <header class="top-bar">
         <div class="brand">
             <img class="logo-icon" src="icons/icon-192.png" alt="">
-            <div>
-                <h1>Global Bartender <span class="version">v0.2</span></h1>
-                <span id="cloud-status" class="status-badge offline">Chmura: …</span>
-            </div>
+            <h1>Global Bartender <span class="version">v0.3</span></h1>
         </div>
 
-        <div class="stats-bar">
-            <div class="stat-box">
-                <span class="stat-label">BAR</span>
-                <select id="level-select" aria-label="Wybierz bar"></select>
-            </div>
-            <div class="stat-box">
-                <span class="stat-label">PUNKTY</span>
-                <span id="score-display" class="stat-value">0</span>
-            </div>
+        <div class="hud-stats">
+            <select id="level-select" aria-label="Wybierz bar"></select>
+            <div class="hud-score"><span id="score-display">0</span><small>pkt</small></div>
         </div>
 
         <div class="controls-bar">
@@ -43,10 +34,15 @@
                 <button class="dev-btn" data-mode="phone">Telefon</button>
                 <button class="dev-btn" data-mode="tablet">Tablet</button>
             </div>
-            <button id="btn-sensor-perm" class="action-chip hidden">Sensory</button>
-            <button id="btn-sound" class="action-chip icon-chip" aria-label="Dźwięk">🔊</button>
-            <button id="btn-leaderboard" class="action-chip gold">Ranking</button>
-            <button id="btn-recipes" class="action-chip">Przepisy</button>
+            <button id="btn-sensor-perm" class="icon-btn hidden" aria-label="Włącz czujnik ruchu" title="Włącz czujnik ruchu"><svg viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M11 17.5h2M4.5 8.5v7M19.5 8.5v7M2 10.5v3M22 10.5v3"/></svg></button>
+            <button id="btn-sound" class="icon-btn" aria-label="Dźwięk"></button>
+            <button id="btn-recipes" class="icon-btn" aria-label="Księga Barmana">
+                <svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 7.5h6"/></svg>
+            </button>
+            <button id="btn-leaderboard" class="icon-btn" aria-label="Ranking">
+                <svg viewBox="0 0 24 24"><path d="M8 3.5h8v6a4 4 0 0 1-8 0z"/><path d="M8 5.5H4.5a3.5 3.5 0 0 0 3.8 4.5M16 5.5h3.5a3.5 3.5 0 0 1-3.8 4.5"/><path d="M12 13.5V17M8 20.5h8M9.5 17h5"/></svg>
+                <span id="cloud-status" class="cloud-dot" title="Chmura: łączenie…"></span>
+            </button>
         </div>
     </header>
 
@@ -159,7 +155,7 @@
         </section>
     </main>
 
-    <button id="drawer-handle" class="drawer-handle" aria-label="Otwórz Księgę Barmana">📖</button>
+    <button id="drawer-handle" class="drawer-handle" aria-label="Otwórz Księgę Barmana"><svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg></button>
 
     <!-- Księga barmana -->
     <aside id="recipe-drawer" class="side-drawer" aria-label="Księga Barmana">
@@ -187,7 +183,7 @@
 
     <div id="shift-modal" class="modal-overlay hidden">
         <div class="modal-card">
-            <div class="result-big-emoji">🏁</div>
+            <svg class="trophy-art" viewBox="0 0 24 24"><path d="M8 3.5h8v6a4 4 0 0 1-8 0z"/><path d="M8 5.5H4.5a3.5 3.5 0 0 0 3.8 4.5M16 5.5h3.5a3.5 3.5 0 0 1-3.8 4.5"/><path d="M12 13.5V17M8 20.5h8M9.5 17h5"/></svg>
             <h2 id="shift-title">Koniec zmiany</h2>
             <div id="shift-score" class="shift-score">0 pkt</div>
             <p id="shift-info" class="result-desc"></p>

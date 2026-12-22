@@ -44,7 +44,8 @@ export function popText(layer, x, y, text, cls = "") {
 export function confetti(count = 70) {
     const layer = document.createElement("div");
     layer.className = "confetti-layer";
-    const colors = ["#f5b942", "#ff6fa8", "#42f5aa", "#00f0ff", "#ff8c42", "#c56cf0"];
+    const css = getComputedStyle(document.body);
+    const colors = ["--c-accent", "--c-accent-2", "--c-accent-3", "--c-paper"].map(v => css.getPropertyValue(v).trim() || "#ffffff");
     for (let i = 0; i < count; i++) {
         const c = document.createElement("span");
         c.className = "confetti";

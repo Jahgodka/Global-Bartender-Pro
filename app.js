@@ -162,6 +162,7 @@ const currentLevel = () => LEVELS[state.levelIndex];
 const bottleMap = () => Object.fromEntries(currentLevel().bottles.map(b => [b.id, b]));
 const isModalOpen = () =>
     [els.resultModal, els.shiftModal, els.leaderboardModal].some(m => !m.classList.contains("hidden"));
+const themeColor = (name) => getComputedStyle(document.body).getPropertyValue(name).trim() || "#ffffff";
 const swatch = (color) => `<i class="swatch" style="background:${color}"></i>`;
 
 // --- Start i zmiany ---
@@ -181,9 +182,8 @@ function initGame() {
 }
 
 function setCloudBadge(status, text, detail = "") {
-    els.cloudStatus.textContent = `Chmura: ${text}`;
-    els.cloudStatus.className = `status-badge ${status === "online" ? "online" : status === "error" ? "error" : "offline"}`;
-    els.cloudStatus.title = detail;
+    els.cloudStatus.className = `cloud-dot ${status}`;
+    els.cloudStatus.title = `Chmura: ${text}${detail ? ` (${detail})` : ""}`;
 }
 
 function renderLevelSelect() {
@@ -374,7 +374,7 @@ function renderBottlesCarousel(bottles) {
         card.className = "bottle-card";
         card.dataset.index = idx;
         card.innerHTML = bottle.type === "extra"
-            ? `<div class="extra-icon">${bottle.icon}</div><div class="bottle-name">${escapeHtml(bottle.name)}</div>`
+            ? `<div class="ice-pile"><span class="ice"></span><span class="ice"></span><span class="ice"></span></div><div class="bottle-name">${escapeHtml(bottle.name)}</div>`
             : `<div class="bottle-shape" style="background:${bottle.color};"></div><div class="bottle-name">${escapeHtml(bottle.name)}</div>`;
         card.addEventListener("click", () => selectBottle(idx));
         els.bottlesTrack.appendChild(card);
@@ -453,14 +453,14 @@ function startPouring(e) {
     if (bottle.type === "extra") {
         if (!state.hasIce) {
             state.hasIce = true;
-            els.iceCubesLayer.innerHTML = "<span>🧊</span><span>🧊</span><span>🧊</span>";
+            els.iceCubesLayer.innerHTML = '<span class="ice"></span><span class="ice"></span><span class="ice"></span>';
             vibrateDevice(30);
             play("ice");
             setBartenderMood("neutral", "Lód w szklance!");
             updateGlassVisuals();
             setTimeout(() => {
                 const c = centerOf(els.glassVessel, els.scene);
-                burst(els.fxLayer, c.x, c.y, "#dff6ff", 8, 40);
+                burst(els.fxLayer, c.x, c.y, "rgba(230,245,255,.9)", 8, 40);
             }, 350);
         }
         return;
@@ -534,7 +534,7 @@ function addShakeEnergy(amount) {
         vibrateDevice(40);
         play("pop");
         setBartenderMood("happy", "Idealnie! Podawaj!");
-        burst(els.fxLayer, c.x, c.y - 30, "#ffd23f", 10, 50);
+        burst(els.fxLayer, c.x, c.y - 30, themeColor("--c-accent"), 10, 50);
     }
 }
 
@@ -689,7 +689,7 @@ function serveAnimation(stars, total) {
             if (state.streak >= 2) {
                 setTimeout(() => popText(els.fxLayer, cust.x - 20, cust.y - 20, `Seria x${state.streak}!`, "combo"), 250);
             }
-            if (stars === 3) burst(els.fxLayer, cust.x, cust.y - 40, "#ffd23f", 18, 90);
+            if (stars === 3) burst(els.fxLayer, cust.x, cust.y - 40, themeColor("--c-accent"), 18, 90);
             play(stars >= 2 ? "good" : stars === 1 ? "ok" : "bad");
             setBartenderMood(stars >= 2 ? "happy" : stars === 1 ? "neutral" : "sad",
                 ["Ups…", "Następnym razem lepiej.", "Dobra robota!", "Mistrzostwo świata!"][stars]);
@@ -869,8 +869,11 @@ function setupDrawerGestures() {
 }
 
 // --- Dźwięk ---
+const ICON_SOUND_ON = '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+const ICON_SOUND_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+
 function updateSoundButton() {
-    els.btnSound.textContent = isMuted() ? "🔇" : "🔊";
+    els.btnSound.innerHTML = isMuted() ? ICON_SOUND_OFF : ICON_SOUND_ON;
     els.btnSound.title = isMuted() ? "Włącz dźwięk" : "Wycisz";
 }
 

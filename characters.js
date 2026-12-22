@@ -103,7 +103,7 @@ export function customerSVG(look) {
 export function bartenderSVG() {
     return `
 <svg viewBox="0 0 140 190" class="char-svg" aria-hidden="true">
-    <path d="M25,192 L35,120 Q70,110 105,120 L115,192Z" fill="#8b0000" ${OUT}/>
+    <path class="vest" d="M25,192 L35,120 Q70,110 105,120 L115,192Z" fill="#8b0000" ${OUT}/>
     <path d="M50,120 L70,165 L90,120Z" fill="#ffffff"/>
     <polygon points="58,122 82,134 82,122 58,134" fill="#111"/>
     <rect class="face" x="44" y="30" width="52" height="85" rx="24" fill="#f2d2bd" stroke="#222" stroke-width="3"/>
@@ -116,7 +116,7 @@ export function bartenderSVG() {
         <circle cx="82" cy="65" r="2.5" fill="#111"/>
     </g>
     <g stroke="#222" stroke-width="3.5" stroke-linecap="round" fill="none">
-        <path data-show="neutral" d="M49,53 L65,56 M75,56 L91,53"/>
+        <path data-show="neutral" d="M49,54 Q57,52 65,54 M75,54 Q83,52 91,54"/>
         <path data-show="happy delight shock" d="M49,50 Q57,44 65,49 M75,49 Q83,44 91,50"/>
         <path data-show="sad" d="M49,55 L65,50 M75,50 L91,55"/>
         <path data-show="angry" d="M49,50 L65,57 M75,57 L91,50"/>

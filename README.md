@@ -4,7 +4,7 @@ Gra mobilna na zaliczenie „Programowania gier na urządzenia mobilne”. Autor
 
 Stoisz za barem i robisz drinki na zamówienie. Jedna zmiana to trzy drinki, każdy inny. Nalewasz składniki przytrzymując przycisk, mieszasz potrząsając telefonem i podajesz, zanim klient się zniecierpliwi. Przepisy są w księdze barmana, ale za zajrzenie do niej tracisz premię, więc opłaca się je zapamiętać.
 
-Są trzy bary: Londyn, Hawaje i Tokio. Kolejny odblokowuje się po dobrej zmianie w poprzednim. Najlepsze wyniki trafiają do rankingu w Firebase. Postacie i animacje (SVG + CSS, bez silnika graficznego) zostały wygenerowane z pomocą AI.
+Są trzy bary: Londyn, Hawaje i Tokio. Kolejny odblokowuje się po dobrej zmianie w poprzednim. Najlepsze wyniki trafiają do rankingu w Firebase. Cała oprawa graficzna (postacie, scena, interfejs i animacje, w SVG i CSS, bez silnika graficznego) została wygenerowana z pomocą AI.
 
 ## Uruchomienie
 
