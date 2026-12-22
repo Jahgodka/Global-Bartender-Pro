@@ -1,5 +1,8 @@
 import { LEVELS, SHIFT_ORDERS } from "./levels.js";
 import { initCloud, saveScore, fetchScores, isCloudOnline } from "./cloud.js";
+import { customerSVG, bartenderSVG, setMood } from "./characters.js";
+import { burst, popText, confetti, restartAnim, centerOf, mixColors, lerpColor } from "./fx.js";
+import { unlockAudio, play, pourStart, pourStop, isMuted, setMuted } from "./audio.js";
 
 // --- Ustawienia ---
 const CONFIG = {
@@ -12,9 +15,11 @@ const CONFIG = {
     BUTTON_SHAKE_STEP: 8,
     STIR_STEP_PER_TURN: 10,
     EXPLODE_AT: 100,
+    FULL_MIX_AT: 55,
     MEMORY_BONUS: 0.25,
     SPEED_BONUS_MAX: 0.2,
-    STREAK_THRESHOLD: 700
+    STREAK_THRESHOLD: 700,
+    STARS: [400, 750, 1100]
 };
 
 // --- Postęp gracza ---
@@ -43,11 +48,12 @@ const progress = loadProgress();
 const state = {
     levelIndex: 0,
     shiftScore: 0,
+    shiftQueue: [],
+    customerQueue: [],
     orderNo: 0,
     streak: 0,
     selectedBottleIndex: 0,
     currentOrder: null,
-    lastRecipeName: null,
     orderActive: false,
     memoryBonusActive: true,
     pouredLiquids: {},
@@ -59,9 +65,12 @@ const state = {
     isPouring: false,
     pourInterval: null,
     lastShakeTs: 0,
+    lastShakeSoundTs: 0,
     patienceTotalMs: 0,
     patienceLeftMs: 0,
+    patienceMood: "",
     lastTickTs: 0,
+    motionSeen: false,
     pendingShift: null,
     leaderboardBar: 0
 };
@@ -72,28 +81,38 @@ const els = {
     cloudStatus: $("cloud-status"),
     levelSelect: $("level-select"),
     scoreDisplay: $("score-display"),
-    orderDisplay: $("order-display"),
-    streakDisplay: $("streak-display"),
-    customerAvatar: $("customer-avatar"),
-    customerName: $("customer-name"),
+    orderDots: $("order-dots"),
+    streakChip: $("streak-chip"),
     targetDrinkName: $("target-drink-name"),
     targetDrinkHint: $("target-drink-hint"),
     memoryBonusTag: $("memory-bonus-tag"),
     patienceFill: $("patience-fill"),
     patienceText: $("patience-text"),
+    scene: $("scene"),
+    fxLayer: $("fx-layer"),
+    shelfTop: $("shelf-top"),
+    shelfBottom: $("shelf-bottom"),
     barNeonTitle: $("bar-neon-title"),
-    currentVolume: $("current-volume"),
-    liquidLayers: $("liquid-layers"),
-    iceCubesLayer: $("ice-cubes-layer"),
-    pourStream: $("pour-stream"),
+    bartender: $("bartender"),
+    bartenderBody: $("bartender-body"),
+    bartenderSpeech: $("bartender-speech"),
+    customer: $("customer"),
+    customerBody: $("customer-body"),
+    customerBubble: $("customer-bubble"),
+    customerName: $("customer-name"),
     stirPad: $("stir-pad"),
-    shakerIcon: $("shaker-icon"),
+    pourBottle: $("pour-bottle"),
+    pourStream: $("pour-stream"),
+    glassWrap: $("glass-wrap"),
+    glassVessel: $("glass-vessel"),
+    liquidLayers: $("liquid-layers"),
+    bubbles: $("bubbles"),
+    iceCubesLayer: $("ice-cubes-layer"),
+    currentVolume: $("current-volume"),
     shakeIdealZone: $("shake-ideal-zone"),
     shakeProgress: $("shake-progress"),
     shakePercent: $("shake-percent"),
     sensorDebug: $("sensor-debug"),
-    bartenderSpeech: $("bartender-speech"),
-    bartenderMouth: $("bartender-mouth"),
     bottlesTrack: $("bottles-track"),
     selectedBottleLabel: $("selected-bottle-label"),
     mixTagsList: $("mix-tags-list"),
@@ -101,6 +120,8 @@ const els = {
     btnShake: $("btn-shake"),
     btnServe: $("btn-serve"),
     btnDump: $("btn-dump"),
+    btnSound: $("btn-sound"),
+    btnSensor: $("btn-sensor-perm"),
     recipeDrawer: $("recipe-drawer"),
     drawerHandle: $("drawer-handle"),
     recipesListContainer: $("recipes-list-container"),
@@ -122,17 +143,37 @@ function escapeHtml(value) {
     })[ch]);
 }
 
+function shuffle(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
+function flash(el, cls, ms) {
+    restartAnim(el, cls);
+    clearTimeout(el[`_t_${cls}`]);
+    el[`_t_${cls}`] = setTimeout(() => el.classList.remove(cls), ms);
+}
+
 const currentLevel = () => LEVELS[state.levelIndex];
+const bottleMap = () => Object.fromEntries(currentLevel().bottles.map(b => [b.id, b]));
 const isModalOpen = () =>
     [els.resultModal, els.shiftModal, els.leaderboardModal].some(m => !m.classList.contains("hidden"));
+const swatch = (color) => `<i class="swatch" style="background:${color}"></i>`;
 
 // --- Start i zmiany ---
 function initGame() {
+    els.bartenderBody.innerHTML = bartenderSVG();
+    setMood(els.bartender, "neutral");
     renderLevelSelect();
     setupEventListeners();
     setupAccelerometer();
     setupStirPad();
     setupDrawerGestures();
+    updateSoundButton();
     loadLevel(0);
     setInterval(tickPatience, 100);
     initCloud(setCloudBadge);
@@ -153,6 +194,13 @@ function renderLevelSelect() {
     els.levelSelect.value = String(state.levelIndex);
 }
 
+function renderShelf(lvl) {
+    const liquids = lvl.bottles.filter(b => b.type === "liquid");
+    const bottle = (b, i) => `<span class="shelf-bottle" style="background:${b.color};height:${22 + ((i * 7) % 12)}px"></span>`;
+    els.shelfTop.innerHTML = liquids.map(bottle).join("");
+    els.shelfBottom.innerHTML = shuffle(liquids).map(bottle).join("");
+}
+
 function loadLevel(index) {
     if (index > progress.unlocked) return;
     state.levelIndex = index;
@@ -163,15 +211,17 @@ function loadLevel(index) {
     els.barNeonTitle.textContent = lvl.neonTitle;
     els.levelSelect.value = String(index);
 
+    renderShelf(lvl);
     renderBottlesCarousel(lvl.bottles);
     renderRecipesDrawer(lvl.recipes, lvl.bottles);
-    selectBottle(0);
+    selectBottle(0, true);
     els.bottlesTrack.scrollLeft = 0;
 
     state.shiftScore = 0;
     state.orderNo = 0;
     state.streak = 0;
-    state.lastRecipeName = null;
+    state.shiftQueue = shuffle(lvl.recipes).slice(0, SHIFT_ORDERS);
+    state.customerQueue = shuffle(lvl.customers);
     nextOrder();
 }
 
@@ -180,27 +230,32 @@ function nextOrder() {
         endShift();
         return;
     }
+    const lvl = currentLevel();
+    const recipe = state.shiftQueue[state.orderNo];
+    const customer = state.customerQueue[state.orderNo % state.customerQueue.length];
     state.orderNo++;
     resetGlass();
-
-    const lvl = currentLevel();
-    const customer = lvl.customers[Math.floor(Math.random() * lvl.customers.length)];
-    const pool = lvl.recipes.filter(r => r.name !== state.lastRecipeName);
-    const recipe = pool[Math.floor(Math.random() * pool.length)];
-    state.lastRecipeName = recipe.name;
+    els.stirPad.classList.remove("serving");
 
     state.currentOrder = recipe;
     state.memoryBonusActive = true;
     state.patienceTotalMs = lvl.patienceSec * 1000;
     state.patienceLeftMs = state.patienceTotalMs;
+    state.patienceMood = "";
     state.lastTickTs = performance.now();
     state.orderActive = true;
 
-    els.customerAvatar.textContent = customer.avatar;
+    els.customer.classList.remove("leave-happy", "leave-angry", "gone", "react-joy", "react-yuck");
+    els.customerBody.innerHTML = customerSVG(customer.look);
+    setMood(els.customer, "happy");
+    restartAnim(els.customer, "enter");
+
     els.customerName.textContent = customer.name;
-    els.targetDrinkName.textContent = recipe.name;
     els.targetDrinkHint.textContent = recipe.hint;
-    els.memoryBonusTag.textContent = "Premia pamięciowa +25%";
+    restartAnim(els.customerBubble, "pop");
+    els.targetDrinkName.textContent = recipe.name;
+    restartAnim(els.targetDrinkName, "pop");
+    els.memoryBonusTag.textContent = "Premia +25%";
     els.memoryBonusTag.classList.remove("lost");
 
     updateIdealZone();
@@ -241,13 +296,26 @@ function endShift() {
     $("shift-info").innerHTML = info;
     $("btn-shift-next-bar").classList.toggle("hidden", !(nextIndex < LEVELS.length && nextIndex <= progress.unlocked));
     els.shiftModal.classList.remove("hidden");
-    setBartenderMood(isRecord ? "happy" : "neutral", "Koniec zmiany!");
+
+    if (isRecord || unlockedNow) {
+        confetti();
+        play("fanfare");
+    } else {
+        play("ding");
+    }
+    setBartenderMood(isRecord ? "delight" : "neutral", "Koniec zmiany!");
 }
 
 function updateHud() {
-    els.scoreDisplay.textContent = state.shiftScore;
-    els.orderDisplay.textContent = `${state.orderNo}/${SHIFT_ORDERS}`;
-    els.streakDisplay.textContent = state.streak;
+    if (els.scoreDisplay.textContent !== String(state.shiftScore)) {
+        els.scoreDisplay.textContent = state.shiftScore;
+        restartAnim(els.scoreDisplay, "bump");
+    }
+    els.orderDots.innerHTML = Array.from({ length: SHIFT_ORDERS }, (_, i) =>
+        `<i class="${i < state.orderNo - 1 ? "done" : i === state.orderNo - 1 ? "current" : ""}"></i>`
+    ).join("");
+    els.streakChip.textContent = `Seria x${state.streak}`;
+    els.streakChip.classList.toggle("hidden", state.streak < 2);
 }
 
 // --- Cierpliwość klienta ---
@@ -259,6 +327,7 @@ function tickPatience() {
 
     state.patienceLeftMs = Math.max(0, state.patienceLeftMs - dt);
     updatePatienceBar();
+    updateCustomerPatienceMood();
     if (state.patienceLeftMs <= 0) customerLeft();
 }
 
@@ -270,14 +339,30 @@ function updatePatienceBar() {
     els.patienceText.textContent = `${Math.ceil(state.patienceLeftMs / 1000)} s`;
 }
 
+function updateCustomerPatienceMood() {
+    const ratio = state.patienceLeftMs / state.patienceTotalMs;
+    const mood = ratio > 0.85 ? "happy" : ratio > 0.5 ? "neutral" : ratio > 0.22 ? "annoyed" : "angry";
+    if (mood === state.patienceMood) return;
+    state.patienceMood = mood;
+    setMood(els.customer, mood);
+    if (mood === "angry") {
+        els.targetDrinkHint.textContent = "„Halo?! Ile można czekać?!”";
+        restartAnim(els.customerBubble, "pop");
+        flash(els.customer, "react-yuck", 1000);
+    }
+}
+
 function customerLeft() {
     state.orderActive = false;
     stopPouring();
     state.streak = 0;
     updateHud();
     vibrateDevice([80, 50, 80]);
+    play("leave");
+    setMood(els.customer, "angry");
+    els.customer.classList.add("leave-angry");
     setBartenderMood("sad", "Klient wyszedł…");
-    showResultModal("😤", "Klient wyszedł!", "Zabrakło mu cierpliwości. +0 pkt", "");
+    setTimeout(() => showResultModal({ stars: 0, title: "Klient wyszedł!", comment: "Zabrakło mu cierpliwości. +0 pkt" }), 650);
 }
 
 // --- Karuzela i księga ---
@@ -296,11 +381,13 @@ function renderBottlesCarousel(bottles) {
     });
 }
 
-function selectBottle(idx) {
+function selectBottle(idx, silent = false) {
     const bottle = currentLevel().bottles[idx];
     state.selectedBottleIndex = idx;
     els.selectedBottleLabel.textContent = `Wybrano: ${bottle.name}`;
     els.bottlesTrack.querySelectorAll(".bottle-card").forEach((c, i) => c.classList.toggle("selected", i === idx));
+    els.pourBottle.style.background = bottle.color;
+    if (!silent) play("click");
 }
 
 function describeShake([lo, hi]) {
@@ -309,10 +396,10 @@ function describeShake([lo, hi]) {
 }
 
 function renderRecipesDrawer(recipes, bottles) {
-    const bottleMap = Object.fromEntries(bottles.map(b => [b.id, b.name]));
+    const map = Object.fromEntries(bottles.map(b => [b.id, b]));
     els.recipesListContainer.innerHTML = recipes.map(r => {
         const ingRows = Object.entries(r.liquids)
-            .map(([id, ml]) => `<div class="recipe-ing-row"><span>${escapeHtml(bottleMap[id])}</span><strong>${ml} ml</strong></div>`)
+            .map(([id, ml]) => `<div class="recipe-ing-row"><span>${swatch(map[id].color)}${escapeHtml(map[id].name)}</span><strong>${ml} ml</strong></div>`)
             .join("");
         return `
             <div class="recipe-card">
@@ -326,9 +413,10 @@ function renderRecipesDrawer(recipes, bottles) {
 
 function openRecipeDrawer() {
     els.recipeDrawer.classList.add("open");
+    play("click");
     if (state.orderActive && state.memoryBonusActive) {
         state.memoryBonusActive = false;
-        els.memoryBonusTag.textContent = "Premia pamięciowa utracona";
+        els.memoryBonusTag.textContent = "Premia +25%";
         els.memoryBonusTag.classList.add("lost");
         updateIdealZone();
     }
@@ -345,9 +433,8 @@ function updateIdealZone() {
         return;
     }
     const [lo, hi] = recipe.idealShake;
-    els.shakeIdealZone.style.left = `${lo}%`;
-    els.shakeIdealZone.style.width = `${hi - lo}%`;
-    els.shakeIdealZone.title = `Strefa idealnego wymieszania (${lo}–${hi}%)`;
+    els.shakeIdealZone.style.bottom = `${lo}%`;
+    els.shakeIdealZone.style.height = `${hi - lo}%`;
     els.shakeIdealZone.classList.remove("hidden");
 }
 
@@ -358,29 +445,43 @@ function getTotalVolume() {
 
 function startPouring(e) {
     if (e) e.preventDefault();
+    unlockAudio();
     if (!state.orderActive) return;
     const bottle = currentLevel().bottles[state.selectedBottleIndex];
+    els.btnPour.classList.add("held");
 
     if (bottle.type === "extra") {
         if (!state.hasIce) {
             state.hasIce = true;
             els.iceCubesLayer.innerHTML = "<span>🧊</span><span>🧊</span><span>🧊</span>";
             vibrateDevice(30);
+            play("ice");
             setBartenderMood("neutral", "Lód w szklance!");
             updateGlassVisuals();
+            setTimeout(() => {
+                const c = centerOf(els.glassVessel, els.scene);
+                burst(els.fxLayer, c.x, c.y, "#dff6ff", 8, 40);
+            }, 350);
         }
         return;
     }
 
     if (state.isPouring || getTotalVolume() >= CONFIG.MAX_GLASS_ML) return;
     state.isPouring = true;
+    els.pourBottle.style.background = bottle.color;
+    els.pourBottle.classList.add("pouring");
     els.pourStream.style.backgroundColor = bottle.color;
-    els.pourStream.classList.remove("hidden");
+    pourStart();
+    setTimeout(() => { if (state.isPouring) els.pourStream.classList.remove("hidden"); }, 150);
 
     state.pourInterval = setInterval(() => {
         if (!state.orderActive || getTotalVolume() >= CONFIG.MAX_GLASS_ML) {
             stopPouring();
-            if (state.orderActive) setBartenderMood("shock", "Pełna szklanka!");
+            if (state.orderActive) {
+                setBartenderMood("shock", "Pełna szklanka!");
+                const c = centerOf(els.glassVessel, els.scene);
+                burst(els.fxLayer, c.x, c.y - 50, bottle.color, 10, 50);
+            }
             return;
         }
         state.pouredLiquids[bottle.id] = (state.pouredLiquids[bottle.id] || 0) + CONFIG.POUR_STEP_ML;
@@ -389,11 +490,14 @@ function startPouring(e) {
 }
 
 function stopPouring() {
+    els.btnPour.classList.remove("held");
     if (!state.isPouring && !state.pourInterval) return;
     state.isPouring = false;
     clearInterval(state.pourInterval);
     state.pourInterval = null;
     els.pourStream.classList.add("hidden");
+    els.pourBottle.classList.remove("pouring");
+    pourStop();
 }
 
 function addShakeEnergy(amount) {
@@ -405,45 +509,85 @@ function addShakeEnergy(amount) {
     if (state.exploded) return;
 
     state.shakeAmount = Math.min(CONFIG.EXPLODE_AT, state.shakeAmount + amount);
-    els.shakeProgress.style.width = `${state.shakeAmount}%`;
+    els.shakeProgress.style.height = `${state.shakeAmount}%`;
     els.shakePercent.textContent = `${Math.round(state.shakeAmount)}%`;
+    updateGlassVisuals();
 
-    els.shakerIcon.classList.add("shaking");
-    clearTimeout(addShakeEnergy._t);
-    addShakeEnergy._t = setTimeout(() => els.shakerIcon.classList.remove("shaking"), 250);
+    restartAnim(els.glassWrap, "wobble");
+    flash(els.bartender, "wiggle", 260);
+    const now = performance.now();
+    if (now - state.lastShakeSoundTs > 90) {
+        state.lastShakeSoundTs = now;
+        play("shake");
+    }
 
     const [lo, hi] = state.currentOrder.idealShake;
+    const c = centerOf(els.glassVessel, els.scene);
     if (state.shakeAmount >= CONFIG.EXPLODE_AT) {
-        state.exploded = true;
-        vibrateDevice([120, 60, 180]);
-        setBartenderMood("shock", "BUM! Shaker wybuchł!");
+        explode(c);
     } else if (state.shakeAmount > hi && !state.overNotified) {
         state.overNotified = true;
         setBartenderMood("shock", lo === 0 ? "Tego się nie wstrząsa!" : "Za długo! Podawaj!");
+        burst(els.fxLayer, c.x, c.y - 40, currentMixColor(), 6, 40);
     } else if (lo > 0 && state.shakeAmount >= lo && state.shakeAmount <= hi && !state.idealNotified) {
         state.idealNotified = true;
         vibrateDevice(40);
+        play("pop");
         setBartenderMood("happy", "Idealnie! Podawaj!");
+        burst(els.fxLayer, c.x, c.y - 30, "#ffd23f", 10, 50);
     }
 }
 
-function updateGlassVisuals() {
-    const bottleMap = Object.fromEntries(currentLevel().bottles.map(b => [b.id, b]));
-    els.currentVolume.textContent = getTotalVolume();
+function explode(c) {
+    state.exploded = true;
+    vibrateDevice([120, 60, 180]);
+    play("explode");
+    burst(els.fxLayer, c.x, c.y, currentMixColor(), 24, 130);
+    burst(els.fxLayer, c.x, c.y, "#ffffff", 8, 70);
+    popText(els.fxLayer, c.x, c.y - 20, "BUM!", "boom");
+    restartAnim(els.scene, "quake");
+    els.bartender.classList.add("sooty");
+    setTimeout(() => els.bartender.classList.remove("sooty"), 3500);
+    setBartenderMood("shock", "Ups…");
+    setMood(els.customer, "shock");
+    setTimeout(() => { if (state.orderActive) setMood(els.customer, state.patienceMood || "neutral"); }, 1500);
+}
 
-    els.liquidLayers.innerHTML = "";
-    Object.entries(state.pouredLiquids).forEach(([id, ml]) => {
-        const layer = document.createElement("div");
-        layer.className = "liquid-layer";
+function currentMixColor() {
+    const map = bottleMap();
+    return mixColors(Object.entries(state.pouredLiquids).map(([id, ml]) => ({ color: map[id]?.color || "#ffffff", weight: ml })));
+}
+
+function updateGlassVisuals() {
+    const map = bottleMap();
+    const total = getTotalVolume();
+    els.currentVolume.textContent = total;
+
+    const mix = Math.min(1, state.shakeAmount / CONFIG.FULL_MIX_AT);
+    const blend = currentMixColor();
+    const entries = Object.entries(state.pouredLiquids);
+    const layers = els.liquidLayers.children;
+    while (layers.length > entries.length) els.liquidLayers.lastChild.remove();
+    entries.forEach(([id, ml], i) => {
+        let layer = layers[i];
+        if (!layer) {
+            layer = document.createElement("div");
+            layer.className = "liquid-layer";
+            els.liquidLayers.appendChild(layer);
+        }
         layer.style.height = `${(ml / CONFIG.MAX_GLASS_ML) * 100}%`;
-        layer.style.backgroundColor = bottleMap[id]?.color || "#fff";
-        els.liquidLayers.appendChild(layer);
+        layer.style.backgroundColor = lerpColor(map[id]?.color || "#ffffff", blend, mix);
     });
 
-    const tags = Object.entries(state.pouredLiquids)
-        .map(([id, ml]) => `<span class="mix-pill">${escapeHtml(bottleMap[id]?.name)}: ${ml} ml</span>`);
+    const fillPct = (total / CONFIG.MAX_GLASS_ML) * 100;
+    const fizzy = entries.some(([id]) => map[id]?.fizzy);
+    els.bubbles.classList.toggle("on", fizzy && total > 0);
+    els.bubbles.style.height = `${fillPct}%`;
+    els.iceCubesLayer.style.bottom = `calc(${Math.max(4, fillPct)}% - 14px)`;
+
+    const tags = entries.map(([id, ml]) => `<span class="mix-pill">${swatch(map[id]?.color)}${escapeHtml(map[id]?.name)}: ${ml} ml</span>`);
     if (state.hasIce) tags.push(`<span class="mix-pill">Lód</span>`);
-    els.mixTagsList.innerHTML = tags.length ? tags.join("") : "Pusto (0 ml)";
+    els.mixTagsList.innerHTML = tags.length ? tags.join("") : "Pusto";
 }
 
 function resetGlass() {
@@ -455,12 +599,17 @@ function resetGlass() {
     state.idealNotified = false;
     state.overNotified = false;
     els.iceCubesLayer.innerHTML = "";
-    els.shakeProgress.style.width = "0%";
+    els.liquidLayers.innerHTML = "";
+    els.shakeProgress.style.height = "0%";
     els.shakePercent.textContent = "0%";
     updateGlassVisuals();
 }
 
 // --- Ocena drinka ---
+function starsFor(points) {
+    return CONFIG.STARS.filter(t => points >= t).length;
+}
+
 function evaluateDrink() {
     if (!state.orderActive) return;
     const recipe = state.currentOrder;
@@ -496,52 +645,105 @@ function evaluateDrink() {
     const memoryBonus = state.memoryBonusActive ? Math.round(basePoints * CONFIG.MEMORY_BONUS) : 0;
     const speedRatio = state.patienceLeftMs / state.patienceTotalMs;
     const speedBonus = Math.round(basePoints * CONFIG.SPEED_BONUS_MAX * speedRatio);
-    const totalEarned = basePoints + memoryBonus + speedBonus;
+    const total = basePoints + memoryBonus + speedBonus;
+    const stars = starsFor(total);
 
-    if (totalEarned >= CONFIG.STREAK_THRESHOLD) {
-        state.streak++;
-        setBartenderMood("happy", "Mistrzostwo świata!");
-    } else {
-        state.streak = 0;
-        setBartenderMood("sad", "Mogło być lepiej…");
-    }
-
-    state.shiftScore += totalEarned;
+    state.streak = total >= CONFIG.STREAK_THRESHOLD ? state.streak + 1 : 0;
+    state.shiftScore += total;
     updateHud();
 
-    showResultModal(
-        totalEarned >= 900 ? "🤩" : totalEarned >= 500 ? "🙂" : "🤢",
-        `Zdobyto +${totalEarned} pkt!`,
-        state.exploded ? "Shaker eksplodował od zbyt mocnego wstrząsania!" : `Klient ocenił Twój drink (${recipe.name}).`,
-        `
-        <div>Proporcje: <strong>${proportionScore}%</strong></div>
-        <div>Wymieszanie: <strong>${shakeScore}%</strong></div>
-        <div>Lód: <strong>${iceScore === 100 ? "poprawnie" : "błąd"}</strong></div>
-        <div>Premia pamięciowa: <strong>+${memoryBonus} pkt</strong></div>
-        <div>Premia za szybkość: <strong>+${speedBonus} pkt</strong></div>`
-    );
+    serveAnimation(stars, total).then(() => {
+        showResultModal({
+            stars,
+            score: total,
+            comment: state.exploded ? "Shaker wybuchł. Klient dostał resztki." : `${recipe.name}: ${["Fuj…", "Da się wypić.", "Dobre!", "Arcydzieło!"][stars]}`,
+            rows: [
+                { label: "Proporcje", pct: proportionScore },
+                { label: "Wymieszanie", pct: shakeScore },
+                { label: "Lód", pct: iceScore }
+            ],
+            bonuses: [
+                { label: "Premia pamięciowa", value: memoryBonus },
+                { label: "Premia za szybkość", value: speedBonus }
+            ]
+        });
+        const leave = stars >= 1 ? "leave-happy" : "leave-angry";
+        setTimeout(() => els.customer.classList.add(leave), 300);
+    });
 }
 
-function showResultModal(emoji, title, comment, breakdownHtml) {
-    $("result-emoji").textContent = emoji;
-    $("result-title").textContent = title;
+function serveAnimation(stars, total) {
+    return new Promise(resolve => {
+        const glass = centerOf(els.glassVessel, els.scene);
+        const cust = centerOf(els.customerBody, els.scene);
+        els.stirPad.style.setProperty("--serve-dx", `${cust.x - glass.x - 10}px`);
+        els.stirPad.classList.add("serving");
+        play("pop");
+
+        setTimeout(() => {
+            const mood = ["disgust", "neutral", "happy", "delight"][stars];
+            setMood(els.customer, mood);
+            if (stars >= 2) flash(els.customer, "react-joy", 950);
+            if (stars === 0) flash(els.customer, "react-yuck", 1000);
+            popText(els.fxLayer, cust.x, cust.y - 50, `+${total}`, stars === 0 ? "bad" : "");
+            if (state.streak >= 2) {
+                setTimeout(() => popText(els.fxLayer, cust.x - 20, cust.y - 20, `Seria x${state.streak}!`, "combo"), 250);
+            }
+            if (stars === 3) burst(els.fxLayer, cust.x, cust.y - 40, "#ffd23f", 18, 90);
+            play(stars >= 2 ? "good" : stars === 1 ? "ok" : "bad");
+            setBartenderMood(stars >= 2 ? "happy" : stars === 1 ? "neutral" : "sad",
+                ["Ups…", "Następnym razem lepiej.", "Dobra robota!", "Mistrzostwo świata!"][stars]);
+            if (stars >= 2) flash(els.bartender, "cheer", 950);
+        }, 480);
+
+        setTimeout(resolve, 1350);
+    });
+}
+
+function showResultModal({ stars, score = null, title = null, comment, rows = [], bonuses = [] }) {
+    $("result-stars").querySelectorAll("span").forEach((s, i) => {
+        s.classList.toggle("on", i < stars);
+        s.style.animationDelay = `${0.15 + i * 0.18}s`;
+    });
+
+    const titleEl = $("result-title");
+    if (title) {
+        titleEl.textContent = title;
+    } else {
+        countUp(titleEl, score, (v) => `+${v} pkt`);
+    }
     $("result-comment").textContent = comment;
+
     const breakdown = $("result-breakdown");
-    breakdown.innerHTML = breakdownHtml;
-    breakdown.classList.toggle("hidden", !breakdownHtml);
+    breakdown.innerHTML =
+        rows.map(r => `<div class="bd-row"><span>${r.label}</span><div class="bd-bar"><i data-w="${r.pct}"></i></div><strong>${r.pct}%</strong></div>`).join("") +
+        bonuses.map(b => `<div class="bd-row bd-bonus"><span>${b.label}</span><span></span><strong>+${b.value}</strong></div>`).join("");
+    breakdown.classList.toggle("hidden", !rows.length);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        breakdown.querySelectorAll(".bd-bar i").forEach(i => { i.style.width = `${i.dataset.w}%`; });
+    }));
+
     els.btnNextOrder.textContent = state.orderNo >= SHIFT_ORDERS ? "Zakończ zmianę" : "Następne zamówienie";
     els.resultModal.classList.remove("hidden");
 }
 
-function setBartenderMood(mood, speechText) {
-    els.bartenderSpeech.textContent = speechText;
-    const mouths = {
-        happy: "M58,100 Q70,112 82,100",
-        sad: "M58,106 Q70,95 82,106",
-        shock: "M65,98 A6,6 0 1,0 75,98 A6,6 0 1,0 65,98",
-        neutral: "M60,102 Q70,102 80,102"
+function countUp(el, target, format) {
+    const start = performance.now();
+    const dur = 650;
+    const step = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        el.textContent = format(Math.round(target * (1 - Math.pow(1 - t, 3))));
+        if (t < 1) requestAnimationFrame(step);
     };
-    els.bartenderMouth.setAttribute("d", mouths[mood] || mouths.neutral);
+    requestAnimationFrame(step);
+}
+
+function setBartenderMood(mood, speechText) {
+    setMood(els.bartender, mood);
+    if (els.bartenderSpeech.textContent !== speechText) {
+        els.bartenderSpeech.textContent = speechText;
+        restartAnim(els.bartenderSpeech, "pop");
+    }
 }
 
 // --- Sensory i gesty ---
@@ -553,6 +755,17 @@ function vibrateDevice(pattern) {
 
 function setupAccelerometer() {
     window.addEventListener("devicemotion", handleMotionEvent);
+    setTimeout(() => {
+        const needsPermission = typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function";
+        if (!state.motionSeen && needsPermission && matchMedia("(pointer: coarse)").matches) {
+            els.btnSensor.classList.remove("hidden");
+        }
+    }, 1500);
+    setTimeout(() => {
+        if (!state.motionSeen && matchMedia("(pointer: coarse)").matches) {
+            els.sensorDebug.textContent = window.isSecureContext ? "Brak danych z czujnika ruchu" : "Czujnik ruchu wymaga HTTPS";
+        }
+    }, 4000);
 }
 
 let lastDebugTs = 0;
@@ -566,6 +779,7 @@ function handleMotionEvent(event) {
         if (!g || g.x === null) return;
         force = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81);
     }
+    state.motionSeen = true;
 
     const now = performance.now();
     if (now - lastDebugTs > 250) {
@@ -579,17 +793,15 @@ function handleMotionEvent(event) {
 }
 
 async function requestSensorPermission() {
+    unlockAudio();
     if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
         try {
             const response = await DeviceMotionEvent.requestPermission();
-            els.sensorDebug.textContent = response === "granted" ? "Akcelerometr: aktywny" : "Akcelerometr: brak zgody";
+            els.sensorDebug.textContent = response === "granted" ? "Czujnik ruchu: aktywny" : "Czujnik ruchu: brak zgody";
+            if (response === "granted") els.btnSensor.classList.add("hidden");
         } catch (err) {
-            els.sensorDebug.textContent = "Akcelerometr: błąd uprawnień";
+            els.sensorDebug.textContent = "Czujnik ruchu: błąd uprawnień";
         }
-    } else if (!window.isSecureContext) {
-        els.sensorDebug.textContent = "Akcelerometr wymaga HTTPS";
-    } else {
-        els.sensorDebug.textContent = "Akcelerometr: nie wymaga zgody";
     }
 }
 
@@ -600,13 +812,14 @@ function setupStirPad() {
     const QUARTER = Math.PI / 2;
 
     const angleOf = (e) => {
-        const r = els.stirPad.getBoundingClientRect();
+        const r = els.glassVessel.getBoundingClientRect();
         const dx = e.clientX - (r.left + r.width / 2);
         const dy = e.clientY - (r.top + r.height / 2);
         return { angle: Math.atan2(dy, dx), dist: Math.hypot(dx, dy) };
     };
 
     els.stirPad.addEventListener("pointerdown", e => {
+        unlockAudio();
         active = true;
         accumulated = 0;
         lastAngle = angleOf(e).angle;
@@ -655,6 +868,12 @@ function setupDrawerGestures() {
     }, { passive: true });
 }
 
+// --- Dźwięk ---
+function updateSoundButton() {
+    els.btnSound.textContent = isMuted() ? "🔇" : "🔊";
+    els.btnSound.title = isMuted() ? "Włącz dźwięk" : "Wycisz";
+}
+
 // --- Ranking ---
 function renderLeaderboardTabs() {
     els.leaderboardTabs.innerHTML = LEVELS.map((lvl, i) =>
@@ -672,7 +891,7 @@ function renderSaveForm() {
     } else if (p && !p.saved) {
         els.saveFormNote.textContent = `Niezapisany wynik dotyczy baru ${LEVELS[p.barIndex].name} – przełącz zakładkę.`;
     } else {
-        els.saveFormNote.textContent = `Ukończ zmianę (${SHIFT_ORDERS} zamówień), żeby zapisać wynik.`;
+        els.saveFormNote.textContent = `Ukończ zmianę (${SHIFT_ORDERS} zamówienia), żeby zapisać wynik.`;
     }
 }
 
@@ -724,11 +943,14 @@ async function saveHighScore(e) {
     els.saveFormNote.textContent = result.where === "cloud"
         ? "Zapisano w chmurze."
         : `Zapisano lokalnie${result.error ? ` (chmura: ${result.error})` : ""}.`;
+    play("ding");
     await refreshLeaderboard();
 }
 
 // --- Zdarzenia ---
 function setupEventListeners() {
+    document.addEventListener("pointerdown", unlockAudio, { passive: true });
+
     els.levelSelect.addEventListener("change", e => loadLevel(Number(e.target.value)));
 
     document.querySelectorAll(".dev-btn").forEach(btn => {
@@ -750,9 +972,11 @@ function setupEventListeners() {
 
     els.btnServe.addEventListener("click", evaluateDrink);
     els.btnDump.addEventListener("click", () => {
-        if (!state.orderActive) return;
+        if (!state.orderActive || getTotalVolume() === 0 && !state.hasIce) return;
+        const c = centerOf(els.glassVessel, els.scene);
+        burst(els.fxLayer, c.x, c.y + 20, currentMixColor(), 10, 50);
         resetGlass();
-        setBartenderMood("neutral", "Wylane! Zaczynamy od nowa.");
+        setBartenderMood("neutral", "Wylane! Od nowa.");
     });
 
     els.btnNextOrder.addEventListener("click", () => {
@@ -780,7 +1004,13 @@ function setupEventListeners() {
     els.drawerHandle.addEventListener("click", openRecipeDrawer);
     $("btn-close-drawer").addEventListener("click", closeRecipeDrawer);
 
-    $("btn-sensor-perm").addEventListener("click", requestSensorPermission);
+    els.btnSensor.addEventListener("click", requestSensorPermission);
+    els.btnSound.addEventListener("click", () => {
+        unlockAudio();
+        setMuted(!isMuted());
+        updateSoundButton();
+        play("click");
+    });
 
     $("btn-leaderboard").addEventListener("click", () => openLeaderboardModal());
     $("btn-close-leaderboard").addEventListener("click", () => {

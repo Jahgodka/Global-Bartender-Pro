@@ -2,9 +2,9 @@
 
 Gra mobilna na zaliczenie „Programowania gier na urządzenia mobilne”. Autor: Maksymilian Piechel.
 
-Stoisz za barem i robisz drinki na zamówienie. Nalewasz składniki przytrzymując przycisk, mieszasz potrząsając telefonem i podajesz, zanim klient się zniecierpliwi. Przepisy są w księdze barmana, ale za zajrzenie do niej tracisz premię, więc opłaca się je zapamiętać.
+Stoisz za barem i robisz drinki na zamówienie. Jedna zmiana to trzy drinki, każdy inny. Nalewasz składniki przytrzymując przycisk, mieszasz potrząsając telefonem i podajesz, zanim klient się zniecierpliwi. Przepisy są w księdze barmana, ale za zajrzenie do niej tracisz premię, więc opłaca się je zapamiętać.
 
-Są trzy bary: Londyn, Hawaje i Tokio. Kolejny odblokowuje się po dobrej zmianie w poprzednim. Najlepsze wyniki trafiają do rankingu w Firebase.
+Są trzy bary: Londyn, Hawaje i Tokio. Kolejny odblokowuje się po dobrej zmianie w poprzednim. Najlepsze wyniki trafiają do rankingu w Firebase. Postacie i animacje (SVG + CSS, bez silnika graficznego) zostały wygenerowane z pomocą AI.
 
 ## Uruchomienie
 
@@ -22,6 +22,8 @@ Dopisanie `?unlock=all` do adresu odblokowuje wszystkie bary.
 
 - `app.js` – logika gry
 - `levels.js` – bary, butelki i przepisy
+- `characters.js` – postacie i ich mimika
+- `fx.js`, `audio.js` – efekty i dźwięki
 - `cloud.js` – ranking w Firestore
 - `firestore.rules` – reguły bazy
 - `sw.js`, `manifest.webmanifest` – PWA

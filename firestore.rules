@@ -15,8 +15,8 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 18
         && request.resource.data.score is int
         && request.resource.data.score >= 0
-        && request.resource.data.score <= 7500
-        && request.resource.data.orders == 5
+        && request.resource.data.score <= 4500
+        && request.resource.data.orders == 3
         && request.resource.data.createdAt == request.time;
 
       allow update, delete: if false;

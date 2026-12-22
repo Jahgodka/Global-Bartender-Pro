@@ -6,14 +6,12 @@
     <meta name="theme-color" content="#1c0d0b">
     <meta name="description" content="Mobilna gra barmańska: nalewaj, potrząsaj i podawaj drinki w barach z całego świata.">
     <title>Global Bartender Pro</title>
-
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Bartender">
-
     <link rel="stylesheet" href="style.css">
 </head>
 <body class="theme-london layout-auto">
@@ -23,7 +21,7 @@
         <div class="brand">
             <img class="logo-icon" src="icons/icon-192.png" alt="">
             <div>
-                <h1>Global Bartender</h1>
+                <h1>Global Bartender <span class="version">v0.2</span></h1>
                 <span id="cloud-status" class="status-badge offline">Chmura: …</span>
             </div>
         </div>
@@ -34,26 +32,19 @@
                 <select id="level-select" aria-label="Wybierz bar"></select>
             </div>
             <div class="stat-box">
-                <span class="stat-label">ZAMÓWIENIE</span>
-                <span id="order-display" class="stat-value">0/5</span>
-            </div>
-            <div class="stat-box">
                 <span class="stat-label">PUNKTY</span>
                 <span id="score-display" class="stat-value">0</span>
-            </div>
-            <div class="stat-box">
-                <span class="stat-label">SERIA</span>
-                <span id="streak-display" class="stat-value">0</span>
             </div>
         </div>
 
         <div class="controls-bar">
-            <div class="device-switcher" title="Przełącznik widoku do prezentacji projektu (Telefon / Tablet)">
+            <div class="device-switcher" title="Widok do prezentacji">
                 <button class="dev-btn active" data-mode="auto">Auto</button>
                 <button class="dev-btn" data-mode="phone">Telefon</button>
                 <button class="dev-btn" data-mode="tablet">Tablet</button>
             </div>
-            <button id="btn-sensor-perm" class="action-chip" title="Odblokuj akcelerometr (wymagane na iOS)">Sensory</button>
+            <button id="btn-sensor-perm" class="action-chip hidden">Sensory</button>
+            <button id="btn-sound" class="action-chip icon-chip" aria-label="Dźwięk">🔊</button>
             <button id="btn-leaderboard" class="action-chip gold">Ranking</button>
             <button id="btn-recipes" class="action-chip">Przepisy</button>
         </div>
@@ -63,72 +54,68 @@
 
         <!-- Scena baru -->
         <section class="bar-stage">
-            <div class="order-banner">
-                <div class="customer-avatar" id="customer-avatar">🧐</div>
-                <div class="order-details">
-                    <div class="order-header">
-                        <span><span id="customer-name">Klient</span> zamawia:</span>
-                        <span id="memory-bonus-tag" class="bonus-tag">Premia pamięciowa +25%</span>
+            <div class="order-strip">
+                <div class="order-top">
+                    <div class="order-drink-name" id="target-drink-name">…</div>
+                    <div class="order-meta">
+                        <span id="streak-chip" class="streak-chip hidden"></span>
+                        <span id="memory-bonus-tag" class="bonus-tag" title="Za drink bez zaglądania do księgi">Premia +25%</span>
+                        <span id="order-dots" class="order-dots"></span>
                     </div>
-                    <div class="order-drink-name" id="target-drink-name">Ładowanie…</div>
-                    <div class="order-hint" id="target-drink-hint"></div>
-                    <div class="patience-row" title="Cierpliwość klienta">
-                        <span class="patience-label">Czas</span>
-                        <div class="patience-bar"><div id="patience-fill" class="patience-fill"></div></div>
-                        <span id="patience-text" class="patience-text">–</span>
-                    </div>
+                </div>
+                <div class="patience-row" title="Cierpliwość klienta">
+                    <div class="patience-bar"><div id="patience-fill" class="patience-fill"></div></div>
+                    <span id="patience-text" class="patience-text">–</span>
                 </div>
             </div>
 
-            <div class="visual-scene">
-                <div class="bar-backdrop">
+            <div class="visual-scene" id="scene">
+                <div class="back-wall">
                     <div class="neon-sign" id="bar-neon-title">THE CROWN PUB</div>
+                    <div class="shelf shelf-top" id="shelf-top"></div>
+                    <div class="shelf shelf-bottom" id="shelf-bottom"></div>
                 </div>
 
-                <div class="counter-workspace">
-                    <div class="glass-container">
-                        <div class="volume-indicator"><span id="current-volume">0</span> / 200 ml</div>
+                <div class="character bartender" id="bartender">
+                    <div id="bartender-speech" class="speech-bubble">Co podać?</div>
+                    <div class="char-body" id="bartender-body"></div>
+                </div>
+
+                <div class="character customer" id="customer">
+                    <div id="customer-bubble" class="speech-bubble customer-bubble">
+                        <span id="customer-name" class="bubble-name"></span>
+                        <span id="target-drink-hint"></span>
+                    </div>
+                    <div class="steam" id="customer-steam"><span></span><span></span><span></span></div>
+                    <div class="char-body" id="customer-body"></div>
+                </div>
+
+                <div class="counter"></div>
+
+                <div class="glass-zone" id="stir-pad" title="Kręć palcem wokół szklanki, żeby zamieszać">
+                    <div id="pour-bottle" class="pour-bottle"><div class="pb-neck"></div><div class="pb-body"></div></div>
+                    <div id="pour-stream" class="pour-stream hidden"></div>
+                    <div class="glass-wrap" id="glass-wrap">
                         <div class="glass-vessel" id="glass-vessel">
-                            <div id="pour-stream" class="pour-stream hidden"></div>
-                            <div id="ice-cubes-layer" class="extras-layer"></div>
                             <div id="liquid-layers" class="liquid-layers"></div>
+                            <div id="bubbles" class="bubbles"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                            <div id="ice-cubes-layer" class="extras-layer"></div>
                         </div>
                         <div class="glass-base"></div>
                     </div>
+                    <div class="volume-indicator"><span id="current-volume">0</span> ml</div>
+                </div>
 
-                    <div class="shaker-status-box" id="stir-pad" title="Potrząśnij telefonem albo kręć tu palcem jak łyżką barową">
-                        <div id="shaker-icon" class="shaker-graphic">🍸</div>
-                        <div class="shake-label">Wymieszanie</div>
-                        <div class="shake-bar-bg">
-                            <div id="shake-ideal-zone" class="shake-ideal-zone hidden"></div>
-                            <div id="shake-progress" class="shake-bar-fill"></div>
-                        </div>
-                        <div id="shake-percent" class="shake-pct-text">0%</div>
-                        <div class="stir-hint">potrząśnij lub kręć palcem</div>
-                        <div class="sensor-readout" id="sensor-debug">Akcelerometr: czekam na ruch</div>
+                <div class="shake-gauge" title="Wymieszanie">
+                    <div class="gauge-tube">
+                        <div id="shake-ideal-zone" class="shake-ideal-zone hidden"></div>
+                        <div id="shake-progress" class="shake-bar-fill"></div>
                     </div>
+                    <div id="shake-percent" class="shake-pct-text">0%</div>
                 </div>
 
-                <div class="bartender-character">
-                    <div id="bartender-speech" class="speech-bubble">Co podać?</div>
-                    <svg viewBox="0 0 140 190" class="bartender-svg" id="bartender-svg" aria-hidden="true">
-                        <path d="M25,190 L35,120 Q70,110 105,120 L115,190 Z" fill="#8b0000" />
-                        <path d="M50,120 L70,165 L90,120 Z" fill="#ffffff" />
-                        <polygon points="58,122 82,134 82,122 58,134" fill="#111" />
-                        <rect x="44" y="30" width="52" height="85" rx="24" fill="#f2d2bd" stroke="#222" stroke-width="3"/>
-                        <path d="M44,50 Q40,20 70,25 Q100,20 96,50 Q80,35 70,42 Q60,35 44,50 Z" fill="#222" />
-                        <g id="bartender-eyes">
-                            <circle cx="58" cy="65" r="7" fill="#fff" stroke="#222" stroke-width="2"/>
-                            <circle cx="82" cy="65" r="7" fill="#fff" stroke="#222" stroke-width="2"/>
-                            <circle cx="58" cy="65" r="2.5" fill="#111"/>
-                            <circle cx="82" cy="65" r="2.5" fill="#111"/>
-                        </g>
-                        <line x1="49" y1="53" x2="65" y2="56" stroke="#222" stroke-width="3.5" stroke-linecap="round"/>
-                        <line x1="75" y1="56" x2="91" y2="53" stroke="#222" stroke-width="3.5" stroke-linecap="round"/>
-                        <path d="M70,88 Q50,82 40,94 Q55,98 70,91 Q85,98 100,94 Q90,82 70,88 Z" fill="#1a1a1a" />
-                        <path id="bartender-mouth" d="M60,102 Q70,102 80,102" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/>
-                    </svg>
-                </div>
+                <div class="sensor-readout" id="sensor-debug"></div>
+                <div class="fx-layer" id="fx-layer"></div>
             </div>
         </section>
 
@@ -148,21 +135,21 @@
 
             <div class="current-mix-summary">
                 <span class="mix-title">W szklance:</span>
-                <div id="mix-tags-list" class="mix-tags">Pusto (0 ml)</div>
+                <div id="mix-tags-list" class="mix-tags">Pusto</div>
             </div>
 
             <div class="main-actions-grid">
                 <button id="btn-pour" class="retro-action-btn pour-btn">
-                    <span class="btn-title">POUR (NALEJ)</span>
-                    <span class="btn-sub">Przytrzymaj</span>
+                    <span class="btn-title">NALEJ</span>
+                    <span class="btn-sub">przytrzymaj</span>
                 </button>
                 <button id="btn-shake" class="retro-action-btn shake-btn">
-                    <span class="btn-title">SHAKE (MIESZAJ)</span>
-                    <span class="btn-sub">Potrząśnij tel. lub klikaj</span>
+                    <span class="btn-title">MIESZAJ</span>
+                    <span class="btn-sub">albo potrząśnij</span>
                 </button>
                 <button id="btn-serve" class="retro-action-btn serve-btn">
-                    <span class="btn-title">SERVE (PODAJ)</span>
-                    <span class="btn-sub">Oceń drinka</span>
+                    <span class="btn-title">PODAJ</span>
+                    <span class="btn-sub">do klienta</span>
                 </button>
             </div>
 
@@ -181,7 +168,7 @@
             <button id="btn-close-drawer" class="close-btn" aria-label="Zamknij">✕</button>
         </div>
         <p class="drawer-note">
-            Zajrzenie tu kasuje premię pamięciową (+25%) za bieżące zamówienie,
+            Zajrzenie tu kasuje premię +25% za bieżące zamówienie,
             ale pokazuje strefę idealnego wymieszania. Czas klienta płynie dalej.
         </p>
         <div id="recipes-list-container" class="recipes-list"></div>
@@ -190,8 +177,8 @@
     <!-- Okna -->
     <div id="result-modal" class="modal-overlay hidden">
         <div class="modal-card">
-            <div id="result-emoji" class="result-big-emoji">🍸</div>
-            <h2 id="result-title">Ocena</h2>
+            <div id="result-stars" class="stars"><span>★</span><span>★</span><span>★</span></div>
+            <h2 id="result-title" class="result-score">0</h2>
             <p id="result-comment" class="result-desc"></p>
             <div id="result-breakdown" class="score-breakdown"></div>
             <button id="btn-next-order" class="primary-cta-btn">Następne zamówienie</button>
