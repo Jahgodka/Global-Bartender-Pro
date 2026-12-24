@@ -12,6 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Bartender">
+    <link rel="preload" href="fonts/baloo-2-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
 </head>
 <body class="theme-london layout-auto">
@@ -20,11 +21,13 @@
     <header class="top-bar">
         <div class="brand">
             <img class="logo-icon" src="icons/icon-192.png" alt="">
-            <h1>Global Bartender <span class="version">v0.3</span></h1>
+            <h1>Global Bartender <span class="version">v0.4</span></h1>
         </div>
 
         <div class="hud-stats">
-            <select id="level-select" aria-label="Wybierz bar"></select>
+            <button id="btn-menu" class="bar-btn" aria-label="Wybór baru">
+                <svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg><span id="bar-name"></span>
+            </button>
             <div class="hud-score"><span id="score-display">0</span><small>pkt</small></div>
         </div>
 
@@ -36,9 +39,6 @@
             </div>
             <button id="btn-sensor-perm" class="icon-btn hidden" aria-label="Włącz czujnik ruchu" title="Włącz czujnik ruchu"><svg viewBox="0 0 24 24"><rect x="8" y="3.5" width="8" height="17" rx="2"/><path d="M11 17.5h2M4.5 8.5v7M19.5 8.5v7M2 10.5v3M22 10.5v3"/></svg></button>
             <button id="btn-sound" class="icon-btn" aria-label="Dźwięk"></button>
-            <button id="btn-recipes" class="icon-btn" aria-label="Księga Barmana">
-                <svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 7.5h6"/></svg>
-            </button>
             <button id="btn-leaderboard" class="icon-btn" aria-label="Ranking">
                 <svg viewBox="0 0 24 24"><path d="M8 3.5h8v6a4 4 0 0 1-8 0z"/><path d="M8 5.5H4.5a3.5 3.5 0 0 0 3.8 4.5M16 5.5h3.5a3.5 3.5 0 0 1-3.8 4.5"/><path d="M12 13.5V17M8 20.5h8M9.5 17h5"/></svg>
                 <span id="cloud-status" class="cloud-dot" title="Chmura: łączenie…"></span>
@@ -66,11 +66,8 @@
             </div>
 
             <div class="visual-scene" id="scene">
-                <div class="back-wall">
-                    <div class="neon-sign" id="bar-neon-title">THE CROWN PUB</div>
-                    <div class="shelf shelf-top" id="shelf-top"></div>
-                    <div class="shelf shelf-bottom" id="shelf-bottom"></div>
-                </div>
+                <div class="back-wall" id="back-wall"></div>
+                <div class="neon-sign" id="bar-neon-title"></div>
 
                 <div class="character bartender" id="bartender">
                     <div id="bartender-speech" class="speech-bubble">Co podać?</div>
@@ -89,7 +86,7 @@
                 <div class="counter"></div>
 
                 <div class="glass-zone" id="stir-pad" title="Kręć palcem wokół szklanki, żeby zamieszać">
-                    <div id="pour-bottle" class="pour-bottle"><div class="pb-neck"></div><div class="pb-body"></div></div>
+                    <div id="pour-bottle" class="pour-bottle"></div>
                     <div id="pour-stream" class="pour-stream hidden"></div>
                     <div class="glass-wrap" id="glass-wrap">
                         <div class="glass-vessel" id="glass-vessel">
@@ -97,7 +94,6 @@
                             <div id="bubbles" class="bubbles"><i></i><i></i><i></i><i></i><i></i><i></i></div>
                             <div id="ice-cubes-layer" class="extras-layer"></div>
                         </div>
-                        <div class="glass-base"></div>
                     </div>
                     <div class="volume-indicator"><span id="current-volume">0</span> ml</div>
                 </div>
@@ -150,12 +146,11 @@
             </div>
 
             <div class="utility-actions">
-                <button id="btn-dump" class="secondary-btn">Wylej do zlewu</button>
+                <button id="btn-recipes" class="secondary-btn"><svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 7.5h6"/></svg>Księga przepisów</button>
+                <button id="btn-dump" class="secondary-btn">Wylej</button>
             </div>
         </section>
     </main>
-
-    <button id="drawer-handle" class="drawer-handle" aria-label="Otwórz Księgę Barmana"><svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></svg></button>
 
     <!-- Księga barmana -->
     <aside id="recipe-drawer" class="side-drawer" aria-label="Księga Barmana">
@@ -170,9 +165,25 @@
         <div id="recipes-list-container" class="recipes-list"></div>
     </aside>
 
+    <!-- Menu -->
+    <section id="menu" class="menu" aria-label="Wybór baru">
+        <div class="menu-inner">
+            <h1 class="game-title">Global Bartender</h1>
+            <p class="menu-sub">Trzy drinki na zmianę. Gdzie dziś pracujesz?</p>
+            <button id="btn-resume" class="primary-cta-btn hidden">Wróć do zmiany</button>
+            <div id="bar-list" class="bar-list"></div>
+            <div class="how">
+                <p><strong>Nalej</strong> Wybierz butelkę i przytrzymaj przycisk.</p>
+                <p><strong>Zamieszaj</strong> Potrząśnij telefonem albo kręć palcem wokół szklanki.</p>
+                <p><strong>Podaj</strong> Zanim klient straci cierpliwość.</p>
+            </div>
+        </div>
+    </section>
+
     <!-- Okna -->
     <div id="result-modal" class="modal-overlay hidden">
         <div class="modal-card">
+            <div id="result-drink" class="result-drink"></div>
             <div id="result-stars" class="stars"><span>★</span><span>★</span><span>★</span></div>
             <h2 id="result-title" class="result-score">0</h2>
             <p id="result-comment" class="result-desc"></p>
@@ -189,7 +200,8 @@
             <p id="shift-info" class="result-desc"></p>
             <button id="btn-shift-save" class="primary-cta-btn">Zapisz w rankingu</button>
             <button id="btn-shift-next-bar" class="primary-cta-btn hidden">Następny bar</button>
-            <button id="btn-shift-again" class="secondary-btn">Jeszcze raz</button>
+            <button id="btn-shift-again" class="soft-btn">Jeszcze raz</button>
+            <button id="btn-shift-menu" class="secondary-btn">Wybór baru</button>
         </div>
     </div>
 

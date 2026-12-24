@@ -1,6 +1,8 @@
 import { LEVELS, SHIFT_ORDERS } from "./levels.js";
-import { initCloud, saveScore, fetchScores, isCloudOnline } from "./cloud.js";
+import { connectCloud, saveScore, fetchScores, isCloudOnline } from "./cloud.js";
 import { customerSVG, bartenderSVG, setMood } from "./characters.js";
+import { bottleSVG, iceSVG, drinkSVG } from "./art.js";
+import { sceneSVG } from "./scenes.js";
 import { burst, popText, confetti, restartAnim, centerOf, mixColors, lerpColor } from "./fx.js";
 import { unlockAudio, play, pourStart, pourStop, isMuted, setMuted } from "./audio.js";
 
@@ -19,20 +21,25 @@ const CONFIG = {
     MEMORY_BONUS: 0.25,
     SPEED_BONUS_MAX: 0.2,
     STREAK_THRESHOLD: 700,
+    STREAK_BONUS: 50,
+    FULL_CREDIT_FROM: 50,
     STARS: [400, 750, 1100]
 };
 
 // --- Postęp gracza ---
 const PROGRESS_KEY = "gbp_progress_v1";
 
+const demoMode = new URLSearchParams(location.search).get("unlock") === "all";
+
 function loadProgress() {
     let p = { unlocked: 0, best: {} };
     try {
         p = { ...p, ...JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}") };
     } catch (_) {}
-    if (new URLSearchParams(location.search).get("unlock") === "all") {
-        p.unlocked = LEVELS.length - 1;
-    }
+    LEVELS.forEach((lvl, i) => {
+        if (lvl.unlockScore !== null && (p.best[lvl.id] || 0) >= lvl.unlockScore) p.unlocked = Math.max(p.unlocked, i + 1);
+    });
+    p.unlocked = Math.min(p.unlocked, LEVELS.length - 1);
     return p;
 }
 
@@ -43,6 +50,7 @@ function saveProgress() {
 }
 
 const progress = loadProgress();
+const isUnlocked = (index) => demoMode || index <= progress.unlocked;
 
 // --- Stan gry ---
 const state = {
@@ -55,6 +63,8 @@ const state = {
     selectedBottleIndex: 0,
     currentOrder: null,
     orderActive: false,
+    busy: false,
+    orderToken: 0,
     memoryBonusActive: true,
     pouredLiquids: {},
     hasIce: false,
@@ -79,7 +89,10 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const els = {
     cloudStatus: $("cloud-status"),
-    levelSelect: $("level-select"),
+    menu: $("menu"),
+    barList: $("bar-list"),
+    btnResume: $("btn-resume"),
+    barName: $("bar-name"),
     scoreDisplay: $("score-display"),
     orderDots: $("order-dots"),
     streakChip: $("streak-chip"),
@@ -90,8 +103,7 @@ const els = {
     patienceText: $("patience-text"),
     scene: $("scene"),
     fxLayer: $("fx-layer"),
-    shelfTop: $("shelf-top"),
-    shelfBottom: $("shelf-bottom"),
+    backWall: $("back-wall"),
     barNeonTitle: $("bar-neon-title"),
     bartender: $("bartender"),
     bartenderBody: $("bartender-body"),
@@ -123,7 +135,6 @@ const els = {
     btnSound: $("btn-sound"),
     btnSensor: $("btn-sensor-perm"),
     recipeDrawer: $("recipe-drawer"),
-    drawerHandle: $("drawer-handle"),
     recipesListContainer: $("recipes-list-container"),
     resultModal: $("result-modal"),
     btnNextOrder: $("btn-next-order"),
@@ -161,7 +172,7 @@ function flash(el, cls, ms) {
 const currentLevel = () => LEVELS[state.levelIndex];
 const bottleMap = () => Object.fromEntries(currentLevel().bottles.map(b => [b.id, b]));
 const isModalOpen = () =>
-    [els.resultModal, els.shiftModal, els.leaderboardModal].some(m => !m.classList.contains("hidden"));
+    [els.menu, els.resultModal, els.shiftModal, els.leaderboardModal].some(m => !m.classList.contains("hidden"));
 const themeColor = (name) => getComputedStyle(document.body).getPropertyValue(name).trim() || "#ffffff";
 const swatch = (color) => `<i class="swatch" style="background:${color}"></i>`;
 
@@ -169,15 +180,16 @@ const swatch = (color) => `<i class="swatch" style="background:${color}"></i>`;
 function initGame() {
     els.bartenderBody.innerHTML = bartenderSVG();
     setMood(els.bartender, "neutral");
-    renderLevelSelect();
     setupEventListeners();
     setupAccelerometer();
     setupStirPad();
     setupDrawerGestures();
     updateSoundButton();
-    loadLevel(0);
+    applyBar(0);
+    resetGlass();
+    showMenu();
     setInterval(tickPatience, 100);
-    initCloud(setCloudBadge);
+    connectCloud(setCloudBadge);
     registerServiceWorker();
 }
 
@@ -186,45 +198,67 @@ function setCloudBadge(status, text, detail = "") {
     els.cloudStatus.title = `Chmura: ${text}${detail ? ` (${detail})` : ""}`;
 }
 
-function renderLevelSelect() {
-    els.levelSelect.innerHTML = LEVELS.map((lvl, i) => {
-        const locked = i > progress.unlocked;
-        return `<option value="${i}" ${locked ? "disabled" : ""}>${i + 1}. ${escapeHtml(lvl.name)}${locked ? " – zablokowany" : ""}</option>`;
+// --- Menu ---
+const ICON_LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>';
+
+function renderBarList() {
+    els.barList.innerHTML = LEVELS.map((lvl, i) => {
+        const open = isUnlocked(i);
+        const best = progress.best[lvl.id] || 0;
+        const prev = LEVELS[i - 1];
+        const info = !open ? `Zdobądź ${prev.unlockScore} pkt w barze ${escapeHtml(prev.name)}` : best ? `Rekord: ${best} pkt` : "Jeszcze nie grane";
+        return `
+            <button type="button" class="bar-card ${lvl.themeClass} ${open ? "" : "locked"}" data-bar="${i}" ${open ? "" : "disabled"}>
+                ${sceneSVG(lvl)}
+                <span class="bar-card-text"><strong>${escapeHtml(lvl.name)}</strong><span>${info}</span></span>
+                ${open ? "" : `<span class="bar-lock">${ICON_LOCK}</span>`}
+            </button>`;
     }).join("");
-    els.levelSelect.value = String(state.levelIndex);
 }
 
-function renderShelf(lvl) {
-    const liquids = lvl.bottles.filter(b => b.type === "liquid");
-    const bottle = (b, i) => `<span class="shelf-bottle" style="background:${b.color};height:${22 + ((i * 7) % 12)}px"></span>`;
-    els.shelfTop.innerHTML = liquids.map(bottle).join("");
-    els.shelfBottom.innerHTML = shuffle(liquids).map(bottle).join("");
+function showMenu() {
+    if (state.busy) return;
+    stopPouring();
+    closeRecipeDrawer();
+    renderBarList();
+    els.btnResume.classList.toggle("hidden", !state.orderActive);
+    els.menu.classList.remove("hidden");
+    els.menu.scrollTop = 0;
 }
 
-function loadLevel(index) {
-    if (index > progress.unlocked) return;
+function hideMenu() {
+    els.menu.classList.add("hidden");
+    state.lastTickTs = performance.now();
+}
+
+function applyBar(index) {
     state.levelIndex = index;
     const lvl = currentLevel();
-
-    const currentLayout = Array.from(document.body.classList).find(c => c.startsWith("layout-")) || "layout-auto";
-    document.body.className = `${lvl.themeClass} ${currentLayout}`;
+    const layout = Array.from(document.body.classList).find(c => c.startsWith("layout-")) || "layout-auto";
+    document.body.className = `${lvl.themeClass} ${layout}`;
+    document.querySelector('meta[name="theme-color"]').content = themeColor("--c-wood-dark");
     els.barNeonTitle.textContent = lvl.neonTitle;
-    els.levelSelect.value = String(index);
-
-    renderShelf(lvl);
+    els.barName.textContent = lvl.name;
+    els.backWall.innerHTML = sceneSVG(lvl);
     renderBottlesCarousel(lvl.bottles);
     renderRecipesDrawer(lvl.recipes, lvl.bottles);
     selectBottle(0, true);
     els.bottlesTrack.scrollLeft = 0;
+}
 
+function startShift(index) {
+    if (!isUnlocked(index)) return;
+    applyBar(index);
+    hideMenu();
     state.shiftScore = 0;
     state.orderNo = 0;
     state.streak = 0;
-    state.shiftQueue = shuffle(lvl.recipes).slice(0, SHIFT_ORDERS);
-    state.customerQueue = shuffle(lvl.customers);
+    state.shiftQueue = shuffle(currentLevel().recipes).slice(0, SHIFT_ORDERS);
+    state.customerQueue = shuffle(currentLevel().customers);
     nextOrder();
 }
 
+// --- Zamówienia ---
 function nextOrder() {
     if (state.orderNo >= SHIFT_ORDERS) {
         endShift();
@@ -234,6 +268,9 @@ function nextOrder() {
     const recipe = state.shiftQueue[state.orderNo];
     const customer = state.customerQueue[state.orderNo % state.customerQueue.length];
     state.orderNo++;
+    state.orderToken++;
+    state.busy = false;
+    closeRecipeDrawer();
     resetGlass();
     els.stirPad.classList.remove("serving");
 
@@ -281,20 +318,22 @@ function endShift() {
         unlockedNow = true;
     }
     saveProgress();
-    renderLevelSelect();
 
-    state.pendingShift = { barIndex: state.levelIndex, score, orders: SHIFT_ORDERS, saved: false };
+    state.pendingShift = {
+        id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`,
+        barIndex: state.levelIndex, score, orders: SHIFT_ORDERS, saved: false, savedLocally: false, timedOut: false
+    };
 
     $("shift-title").textContent = `Koniec zmiany – ${lvl.name}`;
     $("shift-score").textContent = `${score} pkt`;
-    let info = isRecord ? `Nowy rekord baru! (poprzedni: ${prevBest} pkt)` : `Rekord baru: ${progress.best[lvl.id]} pkt`;
+    let info = isRecord ? prevBest ? `Nowy rekord! Poprzedni: ${prevBest} pkt` : "Pierwszy wynik w tym barze!" : `Rekord baru: ${prevBest} pkt`;
     if (unlockedNow) {
         info += `<br>Odblokowano: <strong>${escapeHtml(LEVELS[nextIndex].name)}</strong>`;
     } else if (lvl.unlockScore !== null && progress.unlocked < nextIndex) {
         info += `<br>Do kolejnego baru brakuje ${lvl.unlockScore - score} pkt (próg: ${lvl.unlockScore}).`;
     }
     $("shift-info").innerHTML = info;
-    $("btn-shift-next-bar").classList.toggle("hidden", !(nextIndex < LEVELS.length && nextIndex <= progress.unlocked));
+    $("btn-shift-next-bar").classList.toggle("hidden", !(nextIndex < LEVELS.length && isUnlocked(nextIndex)));
     els.shiftModal.classList.remove("hidden");
 
     if (isRecord || unlockedNow) {
@@ -354,6 +393,7 @@ function updateCustomerPatienceMood() {
 
 function customerLeft() {
     state.orderActive = false;
+    state.busy = true;
     stopPouring();
     state.streak = 0;
     updateHud();
@@ -374,8 +414,8 @@ function renderBottlesCarousel(bottles) {
         card.className = "bottle-card";
         card.dataset.index = idx;
         card.innerHTML = bottle.type === "extra"
-            ? `<div class="ice-pile"><span class="ice"></span><span class="ice"></span><span class="ice"></span></div><div class="bottle-name">${escapeHtml(bottle.name)}</div>`
-            : `<div class="bottle-shape" style="background:${bottle.color};"></div><div class="bottle-name">${escapeHtml(bottle.name)}</div>`;
+            ? `${iceSVG()}<div class="bottle-name">${escapeHtml(bottle.name)}</div>`
+            : `${bottleSVG(bottle)}<div class="bottle-name">${escapeHtml(bottle.name)}</div>`;
         card.addEventListener("click", () => selectBottle(idx));
         els.bottlesTrack.appendChild(card);
     });
@@ -384,9 +424,9 @@ function renderBottlesCarousel(bottles) {
 function selectBottle(idx, silent = false) {
     const bottle = currentLevel().bottles[idx];
     state.selectedBottleIndex = idx;
-    els.selectedBottleLabel.textContent = `Wybrano: ${bottle.name}`;
+    els.selectedBottleLabel.textContent = bottle.name;
     els.bottlesTrack.querySelectorAll(".bottle-card").forEach((c, i) => c.classList.toggle("selected", i === idx));
-    els.pourBottle.style.background = bottle.color;
+    if (bottle.type !== "extra") els.pourBottle.innerHTML = bottleSVG(bottle);
     if (!silent) play("click");
 }
 
@@ -394,6 +434,20 @@ function describeShake([lo, hi]) {
     if (lo === 0) return `Nie wstrząsać (max ${hi}%)`;
     return `${lo}% – ${hi}%`;
 }
+
+const liquidParts = (liquids, map) => Object.entries(liquids).map(([id, ml]) => ({
+    color: map[id]?.color || "#ffffff",
+    weight: ml * (map[id]?.tint ?? 1)
+}));
+
+function drinkPicture(recipe, liquids, map, { ice, mixed }) {
+    const layers = mixed
+        ? [{ color: mixColors(liquidParts(liquids, map)), weight: 1 }]
+        : Object.entries(liquids).map(([id, ml]) => ({ color: map[id]?.color || "#ffffff", weight: ml }));
+    return drinkSVG({ glass: recipe.glass, garnish: recipe.garnish, ice }, layers, !mixed);
+}
+
+const recipePicture = (r, map) => drinkPicture(r, r.liquids, map, { ice: r.needIce, mixed: !r.layered });
 
 function renderRecipesDrawer(recipes, bottles) {
     const map = Object.fromEntries(bottles.map(b => [b.id, b]));
@@ -403,7 +457,7 @@ function renderRecipesDrawer(recipes, bottles) {
             .join("");
         return `
             <div class="recipe-card">
-                <h3>${escapeHtml(r.name)}</h3>
+                <div class="recipe-head">${recipePicture(r, map)}<h3>${escapeHtml(r.name)}</h3></div>
                 ${ingRows}
                 <div class="recipe-ing-row"><span>Lód</span><strong>${r.needIce ? "Tak" : "Bez lodu"}</strong></div>
                 <div class="recipe-ing-row"><span>Mieszanie</span><strong>${describeShake(r.idealShake)}</strong></div>
@@ -412,9 +466,10 @@ function renderRecipesDrawer(recipes, bottles) {
 }
 
 function openRecipeDrawer() {
+    if (!state.orderActive || isModalOpen()) return;
     els.recipeDrawer.classList.add("open");
     play("click");
-    if (state.orderActive && state.memoryBonusActive) {
+    if (state.memoryBonusActive) {
         state.memoryBonusActive = false;
         els.memoryBonusTag.textContent = "Premia +25%";
         els.memoryBonusTag.classList.add("lost");
@@ -468,13 +523,12 @@ function startPouring(e) {
 
     if (state.isPouring || getTotalVolume() >= CONFIG.MAX_GLASS_ML) return;
     state.isPouring = true;
-    els.pourBottle.style.background = bottle.color;
     els.pourBottle.classList.add("pouring");
     els.pourStream.style.backgroundColor = bottle.color;
+    els.pourStream.classList.remove("hidden");
     pourStart();
-    setTimeout(() => { if (state.isPouring) els.pourStream.classList.remove("hidden"); }, 150);
 
-    state.pourInterval = setInterval(() => {
+    const tick = () => {
         if (!state.orderActive || getTotalVolume() >= CONFIG.MAX_GLASS_ML) {
             stopPouring();
             if (state.orderActive) {
@@ -486,7 +540,9 @@ function startPouring(e) {
         }
         state.pouredLiquids[bottle.id] = (state.pouredLiquids[bottle.id] || 0) + CONFIG.POUR_STEP_ML;
         updateGlassVisuals();
-    }, CONFIG.POUR_TICK_MS);
+    };
+    state.pourInterval = setInterval(tick, CONFIG.POUR_TICK_MS);
+    tick();
 }
 
 function stopPouring() {
@@ -501,7 +557,7 @@ function stopPouring() {
 }
 
 function addShakeEnergy(amount) {
-    if (!state.orderActive) return;
+    if (!state.orderActive || isModalOpen()) return;
     if (getTotalVolume() === 0) {
         setBartenderMood("sad", "Najpierw coś nalej!");
         return;
@@ -515,6 +571,9 @@ function addShakeEnergy(amount) {
 
     restartAnim(els.glassWrap, "wobble");
     flash(els.bartender, "wiggle", 260);
+    els.bartender.classList.add("mixing");
+    clearTimeout(els.bartender._mixing);
+    els.bartender._mixing = setTimeout(() => els.bartender.classList.remove("mixing"), 900);
     const now = performance.now();
     if (now - state.lastShakeSoundTs > 90) {
         state.lastShakeSoundTs = now;
@@ -550,12 +609,14 @@ function explode(c) {
     setTimeout(() => els.bartender.classList.remove("sooty"), 3500);
     setBartenderMood("shock", "Ups…");
     setMood(els.customer, "shock");
-    setTimeout(() => { if (state.orderActive) setMood(els.customer, state.patienceMood || "neutral"); }, 1500);
+    const token = state.orderToken;
+    setTimeout(() => {
+        if (state.orderActive && token === state.orderToken) setMood(els.customer, state.patienceMood || "neutral");
+    }, 1500);
 }
 
 function currentMixColor() {
-    const map = bottleMap();
-    return mixColors(Object.entries(state.pouredLiquids).map(([id, ml]) => ({ color: map[id]?.color || "#ffffff", weight: ml })));
+    return mixColors(liquidParts(state.pouredLiquids, bottleMap()));
 }
 
 function updateGlassVisuals() {
@@ -583,7 +644,7 @@ function updateGlassVisuals() {
     const fizzy = entries.some(([id]) => map[id]?.fizzy);
     els.bubbles.classList.toggle("on", fizzy && total > 0);
     els.bubbles.style.height = `${fillPct}%`;
-    els.iceCubesLayer.style.bottom = `calc(${Math.max(4, fillPct)}% - 14px)`;
+    els.iceCubesLayer.style.bottom = `max(6px, calc(${fillPct}% - var(--ice) * 0.8))`;
 
     const tags = entries.map(([id, ml]) => `<span class="mix-pill">${swatch(map[id]?.color)}${escapeHtml(map[id]?.name)}: ${ml} ml</span>`);
     if (state.hasIce) tags.push(`<span class="mix-pill">Lód</span>`);
@@ -618,14 +679,17 @@ function evaluateDrink() {
         return;
     }
     state.orderActive = false;
+    state.busy = true;
     stopPouring();
+    closeRecipeDrawer();
 
     let volumeDiffPenalty = 0;
     const allIds = new Set([...Object.keys(recipe.liquids), ...Object.keys(state.pouredLiquids)]);
     allIds.forEach(id => {
         volumeDiffPenalty += Math.abs((recipe.liquids[id] || 0) - (state.pouredLiquids[id] || 0));
     });
-    const proportionScore = Math.max(0, 100 - volumeDiffPenalty);
+    const targetVolume = Object.values(recipe.liquids).reduce((acc, v) => acc + v, 0);
+    const proportionScore = Math.max(0, Math.round(100 - volumeDiffPenalty * 100 / Math.min(100, targetVolume)));
     const iceScore = recipe.needIce === state.hasIce ? 100 : 0;
 
     let shakeScore;
@@ -639,16 +703,19 @@ function evaluateDrink() {
         shakeScore = Math.max(0, Math.round(100 - dist * 3));
     }
 
-    let basePoints = Math.round(proportionScore * 6 + shakeScore * 2.5 + iceScore * 1.5);
+    const credit = Math.min(1, proportionScore / CONFIG.FULL_CREDIT_FROM);
+    let basePoints = Math.round(proportionScore * 6 + (shakeScore * 2.5 + iceScore * 1.5) * credit);
     if (state.exploded) basePoints = Math.round(basePoints * 0.25);
 
     const memoryBonus = state.memoryBonusActive ? Math.round(basePoints * CONFIG.MEMORY_BONUS) : 0;
     const speedRatio = state.patienceLeftMs / state.patienceTotalMs;
     const speedBonus = Math.round(basePoints * CONFIG.SPEED_BONUS_MAX * speedRatio);
-    const total = basePoints + memoryBonus + speedBonus;
-    const stars = starsFor(total);
+    const drinkPoints = basePoints + memoryBonus + speedBonus;
+    const stars = starsFor(drinkPoints);
 
-    state.streak = total >= CONFIG.STREAK_THRESHOLD ? state.streak + 1 : 0;
+    state.streak = drinkPoints >= CONFIG.STREAK_THRESHOLD ? state.streak + 1 : 0;
+    const streakBonus = Math.max(0, state.streak - 1) * CONFIG.STREAK_BONUS;
+    const total = drinkPoints + streakBonus;
     state.shiftScore += total;
     updateHud();
 
@@ -664,8 +731,10 @@ function evaluateDrink() {
             ],
             bonuses: [
                 { label: "Premia pamięciowa", value: memoryBonus },
-                { label: "Premia za szybkość", value: speedBonus }
-            ]
+                { label: "Premia za szybkość", value: speedBonus },
+                ...(streakBonus ? [{ label: `Seria x${state.streak}`, value: streakBonus }] : [])
+            ],
+            picture: drinkPicture(recipe, state.pouredLiquids, bottleMap(), { ice: state.hasIce, mixed: state.shakeAmount > 20 || !recipe.layered })
         });
         const leave = stars >= 1 ? "leave-happy" : "leave-angry";
         setTimeout(() => els.customer.classList.add(leave), 300);
@@ -700,7 +769,9 @@ function serveAnimation(stars, total) {
     });
 }
 
-function showResultModal({ stars, score = null, title = null, comment, rows = [], bonuses = [] }) {
+function showResultModal({ stars, score = null, title = null, comment, rows = [], bonuses = [], picture = "" }) {
+    state.busy = false;
+    $("result-drink").innerHTML = picture;
     $("result-stars").querySelectorAll("span").forEach((s, i) => {
         s.classList.toggle("on", i < stars);
         s.style.animationDelay = `${0.15 + i * 0.18}s`;
@@ -847,25 +918,23 @@ function setupStirPad() {
 function setupDrawerGestures() {
     const EDGE_PX = 28;
     const MIN_SWIPE = 50;
-    let edgeStartX = null;
-
-    document.addEventListener("touchstart", e => {
-        const x = e.changedTouches[0].clientX;
-        edgeStartX = x > window.innerWidth - EDGE_PX ? x : null;
-    }, { passive: true });
-    document.addEventListener("touchend", e => {
-        if (edgeStartX === null) return;
-        if (edgeStartX - e.changedTouches[0].clientX > MIN_SWIPE) openRecipeDrawer();
-        edgeStartX = null;
-    }, { passive: true });
-
-    let drawerStartX = 0;
-    els.recipeDrawer.addEventListener("touchstart", e => {
-        drawerStartX = e.changedTouches[0].clientX;
-    }, { passive: true });
-    els.recipeDrawer.addEventListener("touchend", e => {
-        if (e.changedTouches[0].clientX - drawerStartX > MIN_SWIPE) closeRecipeDrawer();
-    }, { passive: true });
+    const onSwipe = (el, canStart, onEnd) => {
+        let start = null;
+        el.addEventListener("touchstart", e => {
+            const t = e.changedTouches[0];
+            start = canStart(t) ? { x: t.clientX, y: t.clientY } : null;
+        }, { passive: true });
+        el.addEventListener("touchend", e => {
+            if (!start) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            start = null;
+            if (Math.abs(dx) > MIN_SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) onEnd(dx);
+        }, { passive: true });
+    };
+    onSwipe(document, t => t.clientX > window.innerWidth - EDGE_PX, dx => { if (dx < 0) openRecipeDrawer(); });
+    onSwipe(els.recipeDrawer, () => true, dx => { if (dx > 0) closeRecipeDrawer(); });
 }
 
 // --- Dźwięk ---
@@ -908,10 +977,18 @@ async function openLeaderboardModal(barIndex = state.levelIndex) {
 
 async function refreshLeaderboard() {
     const barIndex = state.leaderboardBar;
+    const barId = LEVELS[barIndex].id;
     els.leaderboardTbody.innerHTML = `<tr><td colspan="4">Pobieranie danych…</td></tr>`;
-    const { rows, where, error } = await fetchScores(LEVELS[barIndex].id);
-    if (barIndex !== state.leaderboardBar) return;
+    if (!isCloudOnline()) {
+        renderScores(await fetchScores(barId));
+        await connectCloud(setCloudBadge);
+        if (!isCloudOnline() || barIndex !== state.leaderboardBar) return;
+    }
+    const result = await fetchScores(barId);
+    if (barIndex === state.leaderboardBar) renderScores(result);
+}
 
+function renderScores({ rows, where, error }) {
     els.leaderboardStatus.textContent = where === "cloud"
         ? "Wyniki z chmury (Firebase)"
         : `Wyniki lokalne, tylko z tej przeglądarki${error ? ` (${error})` : ""}`;
@@ -937,16 +1014,18 @@ async function saveHighScore(e) {
 
     const submitBtn = els.saveForm.querySelector("button[type=submit]");
     submitBtn.disabled = true;
-    const result = await saveScore(LEVELS[p.barIndex].id, playerName, p.score, p.orders);
+    els.saveFormNote.textContent = "Zapisywanie…";
+    if (!isCloudOnline()) await connectCloud(setCloudBadge);
+    const error = await saveScore(LEVELS[p.barIndex].id, playerName, p);
     submitBtn.disabled = false;
-
-    p.saved = true;
     try { localStorage.setItem("gbp_last_name", playerName); } catch (_) {}
+
+    p.saved = !error;
     renderSaveForm();
-    els.saveFormNote.textContent = result.where === "cloud"
-        ? "Zapisano w chmurze."
-        : `Zapisano lokalnie${result.error ? ` (chmura: ${result.error})` : ""}.`;
-    play("ding");
+    els.saveFormNote.textContent = error
+        ? `Nie udało się wysłać do chmury (${error}). Wynik jest zapisany lokalnie, możesz spróbować ponownie.`
+        : "Zapisano w chmurze.";
+    play(error ? "bad" : "ding");
     await refreshLeaderboard();
 }
 
@@ -954,7 +1033,14 @@ async function saveHighScore(e) {
 function setupEventListeners() {
     document.addEventListener("pointerdown", unlockAudio, { passive: true });
 
-    els.levelSelect.addEventListener("change", e => loadLevel(Number(e.target.value)));
+    $("btn-menu").addEventListener("click", showMenu);
+    els.btnResume.addEventListener("click", hideMenu);
+    els.barList.addEventListener("click", e => {
+        const card = e.target.closest(".bar-card");
+        if (!card || card.disabled) return;
+        play("pop");
+        startShift(Number(card.dataset.bar));
+    });
 
     document.querySelectorAll(".dev-btn").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -993,18 +1079,21 @@ function setupEventListeners() {
     });
     $("btn-shift-again").addEventListener("click", () => {
         els.shiftModal.classList.add("hidden");
-        loadLevel(state.levelIndex);
+        startShift(state.levelIndex);
     });
     $("btn-shift-next-bar").addEventListener("click", () => {
         els.shiftModal.classList.add("hidden");
-        loadLevel(state.levelIndex + 1);
+        startShift(state.levelIndex + 1);
+    });
+    $("btn-shift-menu").addEventListener("click", () => {
+        els.shiftModal.classList.add("hidden");
+        showMenu();
     });
 
     $("carousel-prev").addEventListener("click", () => els.bottlesTrack.scrollBy({ left: -120, behavior: "smooth" }));
     $("carousel-next").addEventListener("click", () => els.bottlesTrack.scrollBy({ left: 120, behavior: "smooth" }));
 
     $("btn-recipes").addEventListener("click", openRecipeDrawer);
-    els.drawerHandle.addEventListener("click", openRecipeDrawer);
     $("btn-close-drawer").addEventListener("click", closeRecipeDrawer);
 
     els.btnSensor.addEventListener("click", requestSensorPermission);
@@ -1015,10 +1104,11 @@ function setupEventListeners() {
         play("click");
     });
 
-    $("btn-leaderboard").addEventListener("click", () => openLeaderboardModal());
+    $("btn-leaderboard").addEventListener("click", () => { if (!state.busy) openLeaderboardModal(); });
     $("btn-close-leaderboard").addEventListener("click", () => {
         els.leaderboardModal.classList.add("hidden");
-        if (!state.orderActive && state.orderNo >= SHIFT_ORDERS && els.resultModal.classList.contains("hidden")) {
+        state.lastTickTs = performance.now();
+        if (!state.orderActive && state.orderNo >= SHIFT_ORDERS && els.menu.classList.contains("hidden") && els.resultModal.classList.contains("hidden")) {
             els.shiftModal.classList.remove("hidden");
         }
     });
@@ -1043,6 +1133,6 @@ function registerServiceWorker() {
     }
 }
 
-window.__gbp = { state, progress, CONFIG, isCloudOnline };
+if (["localhost", "127.0.0.1"].includes(location.hostname)) window.__gbp = { state, progress, CONFIG };
 
 initGame();

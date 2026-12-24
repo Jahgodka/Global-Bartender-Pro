@@ -28,7 +28,7 @@ function withTimeout(promise, ms) {
     ]);
 }
 
-export function describeError(err) {
+function describeError(err) {
     const code = err?.code || "";
     const msg = String(err?.message || "");
     if (err?.stage === "pobieranie SDK") return "nie pobrano Firebase";
@@ -41,6 +41,14 @@ export function describeError(err) {
 }
 
 // --- Połączenie ---
+let connecting = null;
+
+export function connectCloud(onStatus) {
+    if (online) return Promise.resolve();
+    connecting ??= initCloud(onStatus).finally(() => { connecting = null; });
+    return connecting;
+}
+
 async function step(stage, promise) {
     try {
         return await withTimeout(promise, TIMEOUT_MS);
@@ -50,7 +58,7 @@ async function step(stage, promise) {
     }
 }
 
-export async function initCloud(onStatus) {
+async function initCloud(onStatus) {
     onStatus("connecting", "łączenie…");
     try {
         const appMod = await step("pobieranie SDK", import(`${SDK_BASE}/firebase-app.js`));
@@ -89,24 +97,27 @@ function writeLocal(barId, record) {
 }
 
 // --- Wyniki ---
-export async function saveScore(barId, name, score, orders) {
-    if (online && db) {
-        try {
-            await withTimeout(fs.addDoc(fs.collection(db, "leaderboards", barId, "scores"), {
-                name,
-                score,
-                orders,
-                createdAt: fs.serverTimestamp()
-            }), TIMEOUT_MS);
-            return { where: "cloud" };
-        } catch (err) {
-            console.error("[Chmura] Błąd zapisu:", err);
+export async function saveScore(barId, name, shift) {
+    const { id, score, orders } = shift;
+    try {
+        if (!online) throw Object.assign(new Error("offline"), { code: "unavailable" });
+        await withTimeout(fs.setDoc(fs.doc(db, "leaderboards", barId, "scores", id), {
+            name,
+            score,
+            orders,
+            createdAt: fs.serverTimestamp()
+        }), TIMEOUT_MS);
+        return null;
+    } catch (err) {
+        if (shift.timedOut && err?.code === "permission-denied") return null;
+        console.error("[Chmura] Błąd zapisu:", err);
+        if (err?.code === "timeout") shift.timedOut = true;
+        if (!shift.savedLocally) {
             writeLocal(barId, { name, score, orders, createdAt: Date.now() });
-            return { where: "local", error: describeError(err) };
+            shift.savedLocally = true;
         }
+        return describeError(err);
     }
-    writeLocal(barId, { name, score, orders, createdAt: Date.now() });
-    return { where: "local" };
 }
 
 export async function fetchScores(barId) {

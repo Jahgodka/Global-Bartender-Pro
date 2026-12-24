@@ -75,8 +75,8 @@ export function mixColors(parts) {
     const total = parts.reduce((a, p) => a + p.weight, 0);
     if (!total) return "#ffffff";
     const acc = [0, 0, 0];
-    parts.forEach(p => hexToRgb(p.color).forEach((v, i) => { acc[i] += v * p.weight / total; }));
-    return rgbToHex(acc);
+    parts.forEach(p => hexToRgb(p.color).forEach((v, i) => { acc[i] += Math.log(Math.max(v, 8)) * p.weight / total; }));
+    return rgbToHex(acc.map(v => Math.min(255, Math.exp(v))));
 }
 
 export function lerpColor(a, b, t) {
