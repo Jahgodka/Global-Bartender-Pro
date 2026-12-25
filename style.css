@@ -218,13 +218,29 @@ svg {
     gap: 4px;
     border: none;
     border-radius: 14px;
-    padding: 7px 14px 7px 8px;
+    padding: 5px 14px 5px 8px;
     background: rgba(255, 255, 255, 0.1);
     color: var(--c-text);
     font-family: var(--font-display);
     font-weight: 600;
     font-size: 1rem;
     cursor: pointer;
+}
+.bar-btn-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.12;
+    min-width: 0;
+}
+.bar-btn-text strong {
+    font-weight: 600;
+    white-space: nowrap;
+}
+.bar-btn-text small {
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    opacity: 0.75;
 }
 .bar-btn svg {
     width: 18px;
@@ -355,7 +371,6 @@ svg {
     body.layout-auto .bottles-track { flex-wrap: wrap; justify-content: center; gap: 8px 10px; }
     body.layout-auto .carousel-nav-btn { display: none; }
     body.layout-auto .bottle-name { font-size: 0.82rem; }
-    body.layout-auto .neon-sign { top: 140px; font-size: 1rem; }
 }
 
 body.layout-phone .game-container {
@@ -390,7 +405,6 @@ body.layout-tablet .bottle-art { width: 54px; }
 body.layout-tablet .bottles-track { flex-wrap: wrap; justify-content: center; gap: 8px 10px; }
 body.layout-tablet .carousel-nav-btn { display: none; }
 body.layout-tablet .bottle-name { font-size: 0.82rem; }
-body.layout-tablet .neon-sign { top: 140px; font-size: 1rem; }
 
 .bar-stage, .interaction-panel {
     min-width: 0;
@@ -560,48 +574,18 @@ body.layout-tablet .neon-sign { top: 140px; font-size: 1rem; }
 .twinkle { animation: twinkle 3s ease-in-out infinite; }
 .lamp-glow { animation: lampGlow 4s ease-in-out infinite; }
 .flame { animation: flame 0.9s ease-in-out infinite alternate; }
-.rain { animation: rain 0.9s linear infinite; }
+.drop { animation: rainFall 1s linear infinite; }
+.drip { transform-box: fill-box; animation: glassDrip 8s ease-in infinite; }
+.neon { animation: neonFlicker 7s infinite; }
+.bar-sign { display: none; }
+.sign-text {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.6px;
+}
 .waves { animation: waves 5s ease-in-out infinite alternate; }
 .palm { animation: sway 5s ease-in-out infinite alternate; }
 
-.neon-sign {
-    line-height: 1.5;
-    position: absolute;
-    top: 26px;
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    padding: 4px 14px;
-    font-family: var(--font-display);
-    font-weight: 600;
-    font-size: 0.8rem;
-    letter-spacing: 2px;
-    z-index: 1;
-    border-radius: 14px;
-}
-.theme-london .neon-sign {
-    color: #ecd6a2;
-    background: #2a4636;
-    border-radius: 14px;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
-}
-.theme-hawaii .neon-sign {
-    color: #4a2d14;
-    background: #e2b471;
-    transform: translateX(-50%) rotate(-2deg);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-}
-.theme-tokyo .neon-sign {
-    color: #bdeef2;
-    background: rgba(17, 14, 34, 0.7);
-    text-shadow: 0 0 10px #3aa9b8;
-    animation: neonFlicker 7s infinite;
-}
-.theme-krakow .neon-sign {
-    color: #f5e1b5;
-    background: #3f2622;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
-}
 
 .counter {
     position: absolute;
@@ -1074,7 +1058,6 @@ body.layout-tablet .neon-sign { top: 140px; font-size: 1rem; }
     display: flex;
     gap: 2px;
     overflow-x: auto;
-    scroll-behavior: smooth;
     padding: 8px 2px 4px;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
@@ -1544,38 +1527,49 @@ body.layout-tablet .neon-sign { top: 140px; font-size: 1rem; }
     background: rgba(0, 0, 0, 0.06);
     padding: 10px 12px;
     border-radius: 16px;
-    font-size: 0.8rem;
+    font-size: 0.86rem;
     text-align: left;
     display: flex;
     flex-direction: column;
     gap: 6px;
 }
 .bd-row {
-    display: grid;
-    grid-template-columns: 1fr 90px 44px;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+}
+.bd-row span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 .bd-row strong {
     text-align: right;
+    font-weight: 800;
+    color: color-mix(in srgb, var(--c-good) 62%, var(--c-ink));
 }
-.bd-bar {
-    height: 9px;
-    background: rgba(0, 0, 0, 0.12);
-    border-radius: 5px;
-    overflow: hidden;
+.bd-row.mid strong { color: color-mix(in srgb, var(--c-warn) 60%, var(--c-ink)); }
+.bd-row.bad strong { color: color-mix(in srgb, var(--c-bad) 85%, var(--c-ink)); }
+
+.bd-sum {
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 14px;
 }
-.bd-bar i {
-    display: block;
-    height: 100%;
-    width: 0;
-    background: var(--c-good);
-    border-radius: 5px;
-    transition: width 0.6s ease 0.2s;
+.bd-sum div {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
 }
-.bd-bonus {
-    color: color-mix(in srgb, var(--c-good) 60%, var(--c-ink));
-    font-weight: 700;
+.bd-sum strong {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.1rem;
 }
 
 .primary-cta-btn {
@@ -1690,6 +1684,10 @@ button:disabled {
     .device-switcher { display: none; }
 }
 
+@media (max-width: 380px) {
+    .bar-btn-text strong { font-size: 0.86rem; }
+}
+
 @media (max-width: 520px) {
     .brand { display: none; }
     .controls-bar { gap: 4px; }
@@ -1698,7 +1696,6 @@ button:disabled {
     .hud-stats { gap: 10px; }
     .order-drink-name { font-size: 1.2rem; }
     .speech-bubble { font-size: 0.76rem; max-width: 150px; }
-    .neon-sign { font-size: 0.7rem; letter-spacing: 1px; }
     .btn-title { font-size: 1.05rem; }
 }
 
@@ -1709,13 +1706,16 @@ button:disabled {
         grid-template-rows: 1fr auto;
     }
     body.layout-auto { --scene-h: clamp(360px, calc(100dvh - 730px), 640px); }
-    body.layout-auto .neon-sign { top: 26px; }
     body.layout-auto .bottle-card { width: 104px; }
 }
 @media (min-width: 768px) and (min-height: 561px) {
     .bar-card { height: 176px; }
     .menu-inner { gap: 22px; }
     .how { font-size: 1rem; }
+}
+
+@media (min-width: 768px) and (min-height: 680px) and (orientation: landscape) {
+    body:not(.layout-phone) .bar-sign { display: inline; }
 }
 
 /* Niskie ekrany */
@@ -1725,7 +1725,6 @@ button:disabled {
         --glass-w: 58px;
         --glass-h: 90px;
     }
-    .neon-sign { display: none; }
     .interaction-panel { padding: 8px 10px; gap: 7px; }
     .bottle-art { width: 33px; }
     .bottle-card { padding: 5px 2px 4px; gap: 3px; }
@@ -1740,7 +1739,6 @@ button:disabled {
         --glass-w: 58px;
         --glass-h: 88px;
     }
-    body.layout-auto .neon-sign { display: none; }
     body.layout-auto .bottles-track { flex-wrap: nowrap; justify-content: flex-start; }
     body.layout-auto .interaction-panel { padding: 8px 14px; gap: 8px; }
     body.layout-auto .retro-action-btn { padding: 8px; }
@@ -1890,9 +1888,15 @@ button:disabled {
     from { transform: scale(1) rotate(-3deg); }
     to { transform: scale(0.9, 1.14) rotate(4deg); }
 }
-@keyframes rain {
-    from { transform: translate(8px, -28px); }
-    to { transform: translate(0, 0); }
+@keyframes rainFall {
+    to { transform: translate(-36px, 148px); }
+}
+@keyframes glassDrip {
+    0%, 30% { transform: translateY(0) scale(0.4); opacity: 0; }
+    40% { transform: translateY(2px) scale(1); opacity: 1; }
+    60% { transform: translateY(22px); }
+    72% { transform: translateY(30px); opacity: 1; }
+    100% { transform: translateY(112px); opacity: 0.6; }
 }
 @keyframes waves {
     from { transform: translateX(-7px); }
@@ -1909,7 +1913,7 @@ button:disabled {
 
 /* Mniej ruchu */
 @media (prefers-reduced-motion: reduce) {
-    .twinkle, .lamp-glow, .flame, .rain, .waves, .palm, .char-body, .neon-sign, .visual-scene.quake {
+    .twinkle, .lamp-glow, .flame, .drop, .drip, .waves, .palm, .char-body, .neon, .visual-scene.quake {
         animation: none !important;
     }
 }

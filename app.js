@@ -1,6 +1,8 @@
 import { LEVELS, SHIFT_ORDERS } from "./levels.js";
 import { connectCloud, saveScore, fetchScores, isCloudOnline } from "./cloud.js";
 import { customerSVG, bartenderSVG, setMood } from "./characters.js";
+import { orderLine, waitingLine, leavingLine, servedLine } from "./dialogs.js";
+import { scoreDrink } from "./scoring.js";
 import { bottleSVG, iceSVG, drinkSVG } from "./art.js";
 import { sceneSVG } from "./scenes.js";
 import { burst, popText, confetti, restartAnim, centerOf, mixColors, lerpColor } from "./fx.js";
@@ -11,6 +13,7 @@ const CONFIG = {
     MAX_GLASS_ML: 200,
     POUR_STEP_ML: 5,
     POUR_TICK_MS: 85,
+    POUR_HOLD_MS: 260,
     SHAKE_THRESHOLD: 13,
     SHAKE_COOLDOWN_MS: 120,
     SHAKE_STEP: 5,
@@ -20,10 +23,7 @@ const CONFIG = {
     FULL_MIX_AT: 55,
     MEMORY_BONUS: 0.25,
     SPEED_BONUS_MAX: 0.2,
-    STREAK_THRESHOLD: 700,
-    STREAK_BONUS: 50,
-    FULL_CREDIT_FROM: 50,
-    STARS: [400, 750, 1100]
+    STREAK_BONUS: 50
 };
 
 // --- Postęp gracza ---
@@ -73,6 +73,7 @@ const state = {
     idealNotified: false,
     overNotified: false,
     isPouring: false,
+    pourDelay: null,
     pourInterval: null,
     lastShakeTs: 0,
     lastShakeSoundTs: 0,
@@ -93,6 +94,8 @@ const els = {
     barList: $("bar-list"),
     btnResume: $("btn-resume"),
     barName: $("bar-name"),
+    pubName: $("pub-name"),
+    btnRecipes: $("btn-recipes"),
     scoreDisplay: $("score-display"),
     orderDots: $("order-dots"),
     streakChip: $("streak-chip"),
@@ -104,7 +107,6 @@ const els = {
     scene: $("scene"),
     fxLayer: $("fx-layer"),
     backWall: $("back-wall"),
-    barNeonTitle: $("bar-neon-title"),
     bartender: $("bartender"),
     bartenderBody: $("bartender-body"),
     bartenderSpeech: $("bartender-speech"),
@@ -206,7 +208,7 @@ function renderBarList() {
         const open = isUnlocked(i);
         const best = progress.best[lvl.id] || 0;
         const prev = LEVELS[i - 1];
-        const info = !open ? `Zdobądź ${prev.unlockScore} pkt w barze ${escapeHtml(prev.name)}` : best ? `Rekord: ${best} pkt` : "Jeszcze nie grane";
+        const info = !open ? `Zdobądź ${prev.unlockScore} pkt w barze ${escapeHtml(prev.name)}` : best ? `Rekord: ${best} pkt` : escapeHtml(lvl.pub);
         return `
             <button type="button" class="bar-card ${lvl.themeClass} ${open ? "" : "locked"}" data-bar="${i}" ${open ? "" : "disabled"}>
                 ${sceneSVG(lvl)}
@@ -237,13 +239,12 @@ function applyBar(index) {
     const layout = Array.from(document.body.classList).find(c => c.startsWith("layout-")) || "layout-auto";
     document.body.className = `${lvl.themeClass} ${layout}`;
     document.querySelector('meta[name="theme-color"]').content = themeColor("--c-wood-dark");
-    els.barNeonTitle.textContent = lvl.neonTitle;
+    els.pubName.textContent = lvl.pub;
     els.barName.textContent = lvl.name;
     els.backWall.innerHTML = sceneSVG(lvl);
     renderBottlesCarousel(lvl.bottles);
     renderRecipesDrawer(lvl.recipes, lvl.bottles);
     selectBottle(0, true);
-    els.bottlesTrack.scrollLeft = 0;
 }
 
 function startShift(index) {
@@ -288,7 +289,7 @@ function nextOrder() {
     restartAnim(els.customer, "enter");
 
     els.customerName.textContent = customer.name;
-    els.targetDrinkHint.textContent = recipe.hint;
+    els.targetDrinkHint.textContent = orderLine(customer, recipe);
     restartAnim(els.customerBubble, "pop");
     els.targetDrinkName.textContent = recipe.name;
     restartAnim(els.targetDrinkName, "pop");
@@ -385,7 +386,7 @@ function updateCustomerPatienceMood() {
     state.patienceMood = mood;
     setMood(els.customer, mood);
     if (mood === "angry") {
-        els.targetDrinkHint.textContent = "„Halo?! Ile można czekać?!”";
+        els.targetDrinkHint.textContent = waitingLine();
         restartAnim(els.customerBubble, "pop");
         flash(els.customer, "react-yuck", 1000);
     }
@@ -401,32 +402,85 @@ function customerLeft() {
     play("leave");
     setMood(els.customer, "angry");
     els.customer.classList.add("leave-angry");
-    setBartenderMood("sad", "Klient wyszedł…");
-    setTimeout(() => showResultModal({ stars: 0, title: "Klient wyszedł!", comment: "Zabrakło mu cierpliwości. +0 pkt" }), 650);
+    els.targetDrinkHint.textContent = leavingLine();
+    restartAnim(els.customerBubble, "pop");
+    setBartenderMood("sad", "No i poszedł…");
+    setTimeout(() => showResultModal({ stars: 0, title: "Klient wyszedł!", comment: "Za długo to trwało. Tym razem bez punktów." }), 900);
 }
 
 // --- Karuzela i księga ---
+const LOOP_COPIES = 5;
+const loop = { on: false, width: 0, touching: false, timer: null };
+
+function bottleCard(bottle, idx, clone) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "bottle-card";
+    card.dataset.index = idx;
+    if (clone) {
+        card.tabIndex = -1;
+        card.setAttribute("aria-hidden", "true");
+    }
+    card.innerHTML = `${bottle.type === "extra" ? iceSVG() : bottleSVG(bottle)}<div class="bottle-name">${escapeHtml(bottle.name)}</div>`;
+    card.addEventListener("click", () => selectBottle(idx));
+    return card;
+}
+
 function renderBottlesCarousel(bottles) {
-    els.bottlesTrack.innerHTML = "";
-    bottles.forEach((bottle, idx) => {
-        const card = document.createElement("button");
-        card.type = "button";
-        card.className = "bottle-card";
-        card.dataset.index = idx;
-        card.innerHTML = bottle.type === "extra"
-            ? `${iceSVG()}<div class="bottle-name">${escapeHtml(bottle.name)}</div>`
-            : `${bottleSVG(bottle)}<div class="bottle-name">${escapeHtml(bottle.name)}</div>`;
-        card.addEventListener("click", () => selectBottle(idx));
-        els.bottlesTrack.appendChild(card);
+    const track = els.bottlesTrack;
+    const addSet = (clone) => bottles.forEach((b, i) => track.appendChild(bottleCard(b, i, clone)));
+    track.innerHTML = "";
+    addSet(false);
+    loop.on = getComputedStyle(track).flexWrap === "nowrap" && track.scrollWidth > track.clientWidth + 2;
+    track.classList.toggle("looped", loop.on);
+    if (!loop.on) return;
+    for (let i = 1; i < LOOP_COPIES; i++) addSet(true);
+    loop.width = track.children[bottles.length].offsetLeft - track.children[0].offsetLeft;
+    track.scrollLeft = loop.width * 2;
+}
+
+function recenterLoop() {
+    if (!loop.on || !loop.width) return;
+    const shift = 2 - Math.floor(els.bottlesTrack.scrollLeft / loop.width + 0.01);
+    if (shift) els.bottlesTrack.scrollLeft += shift * loop.width;
+}
+
+function setupCarousel() {
+    const track = els.bottlesTrack;
+    track.addEventListener("scroll", () => {
+        const pos = track.scrollLeft / loop.width;
+        if (pos < 0.4 || pos > 3.6) recenterLoop();
+        clearTimeout(loop.timer);
+        loop.timer = setTimeout(() => { if (!loop.touching) recenterLoop(); }, 160);
+    }, { passive: true });
+    track.addEventListener("touchstart", () => { loop.touching = true; }, { passive: true });
+    ["touchend", "touchcancel"].forEach(ev => track.addEventListener(ev, () => { loop.touching = false; }, { passive: true }));
+    const step = (dir) => track.scrollBy({ left: dir * track.children[0].offsetWidth * 2, behavior: "smooth" });
+    $("carousel-prev").addEventListener("click", () => step(-1));
+    $("carousel-next").addEventListener("click", () => step(1));
+
+    let lastWidth = window.innerWidth;
+    window.addEventListener("resize", () => {
+        if (window.innerWidth === lastWidth) return;
+        lastWidth = window.innerWidth;
+        refreshCarousel();
     });
+}
+
+function refreshCarousel() {
+    renderBottlesCarousel(currentLevel().bottles);
+    selectBottle(state.selectedBottleIndex, true);
 }
 
 function selectBottle(idx, silent = false) {
     const bottle = currentLevel().bottles[idx];
+    const isIce = bottle.type === "extra";
     state.selectedBottleIndex = idx;
     els.selectedBottleLabel.textContent = bottle.name;
-    els.bottlesTrack.querySelectorAll(".bottle-card").forEach((c, i) => c.classList.toggle("selected", i === idx));
-    if (bottle.type !== "extra") els.pourBottle.innerHTML = bottleSVG(bottle);
+    els.bottlesTrack.querySelectorAll(".bottle-card").forEach(c => c.classList.toggle("selected", Number(c.dataset.index) === idx));
+    els.btnPour.querySelector(".btn-title").textContent = isIce ? "DODAJ" : "NALEJ";
+    els.btnPour.querySelector(".btn-sub").textContent = isIce ? "lód do szklanki" : "przytrzymaj";
+    if (!isIce) els.pourBottle.innerHTML = bottleSVG(bottle);
     if (!silent) play("click");
 }
 
@@ -467,11 +521,14 @@ function renderRecipesDrawer(recipes, bottles) {
 
 function openRecipeDrawer() {
     if (!state.orderActive || isModalOpen()) return;
+    const buttonTop = els.btnRecipes.getBoundingClientRect().top;
+    const fits = buttonTop > 320 && buttonTop < window.innerHeight - 20;
+    els.recipeDrawer.style.height = fits ? `${buttonTop - 6}px` : "";
     els.recipeDrawer.classList.add("open");
+    updateRecipeButton(true);
     play("click");
     if (state.memoryBonusActive) {
         state.memoryBonusActive = false;
-        els.memoryBonusTag.textContent = "Premia +25%";
         els.memoryBonusTag.classList.add("lost");
         updateIdealZone();
     }
@@ -479,6 +536,17 @@ function openRecipeDrawer() {
 
 function closeRecipeDrawer() {
     els.recipeDrawer.classList.remove("open");
+    updateRecipeButton(false);
+}
+
+function toggleRecipeDrawer() {
+    if (els.recipeDrawer.classList.contains("open")) closeRecipeDrawer();
+    else openRecipeDrawer();
+}
+
+function updateRecipeButton(open) {
+    els.btnRecipes.querySelector("span").textContent = open ? "Zamknij księgę" : "Księga przepisów";
+    els.btnRecipes.setAttribute("aria-expanded", String(open));
 }
 
 function updateIdealZone() {
@@ -541,14 +609,16 @@ function startPouring(e) {
         state.pouredLiquids[bottle.id] = (state.pouredLiquids[bottle.id] || 0) + CONFIG.POUR_STEP_ML;
         updateGlassVisuals();
     };
-    state.pourInterval = setInterval(tick, CONFIG.POUR_TICK_MS);
     tick();
+    if (!state.isPouring) return;
+    state.pourDelay = setTimeout(() => { state.pourInterval = setInterval(tick, CONFIG.POUR_TICK_MS); }, CONFIG.POUR_HOLD_MS);
 }
 
 function stopPouring() {
     els.btnPour.classList.remove("held");
-    if (!state.isPouring && !state.pourInterval) return;
+    if (!state.isPouring) return;
     state.isPouring = false;
+    clearTimeout(state.pourDelay);
     clearInterval(state.pourInterval);
     state.pourInterval = null;
     els.pourStream.classList.add("hidden");
@@ -667,10 +737,6 @@ function resetGlass() {
 }
 
 // --- Ocena drinka ---
-function starsFor(points) {
-    return CONFIG.STARS.filter(t => points >= t).length;
-}
-
 function evaluateDrink() {
     if (!state.orderActive) return;
     const recipe = state.currentOrder;
@@ -683,39 +749,16 @@ function evaluateDrink() {
     stopPouring();
     closeRecipeDrawer();
 
-    let volumeDiffPenalty = 0;
-    const allIds = new Set([...Object.keys(recipe.liquids), ...Object.keys(state.pouredLiquids)]);
-    allIds.forEach(id => {
-        volumeDiffPenalty += Math.abs((recipe.liquids[id] || 0) - (state.pouredLiquids[id] || 0));
+    const result = scoreDrink(recipe, {
+        liquids: state.pouredLiquids, ice: state.hasIce, shake: state.shakeAmount, exploded: state.exploded
     });
-    const targetVolume = Object.values(recipe.liquids).reduce((acc, v) => acc + v, 0);
-    const proportionScore = Math.max(0, Math.round(100 - volumeDiffPenalty * 100 / Math.min(100, targetVolume)));
-    const iceScore = recipe.needIce === state.hasIce ? 100 : 0;
+    const { points, stars } = result;
+    const memoryBonus = state.memoryBonusActive ? Math.round(points * CONFIG.MEMORY_BONUS) : 0;
+    const speedBonus = Math.round(points * CONFIG.SPEED_BONUS_MAX * state.patienceLeftMs / state.patienceTotalMs);
 
-    let shakeScore;
-    const [lo, hi] = recipe.idealShake;
-    if (state.exploded) {
-        shakeScore = 0;
-    } else if (state.shakeAmount >= lo && state.shakeAmount <= hi) {
-        shakeScore = 100;
-    } else {
-        const dist = state.shakeAmount < lo ? lo - state.shakeAmount : state.shakeAmount - hi;
-        shakeScore = Math.max(0, Math.round(100 - dist * 3));
-    }
-
-    const credit = Math.min(1, proportionScore / CONFIG.FULL_CREDIT_FROM);
-    let basePoints = Math.round(proportionScore * 6 + (shakeScore * 2.5 + iceScore * 1.5) * credit);
-    if (state.exploded) basePoints = Math.round(basePoints * 0.25);
-
-    const memoryBonus = state.memoryBonusActive ? Math.round(basePoints * CONFIG.MEMORY_BONUS) : 0;
-    const speedRatio = state.patienceLeftMs / state.patienceTotalMs;
-    const speedBonus = Math.round(basePoints * CONFIG.SPEED_BONUS_MAX * speedRatio);
-    const drinkPoints = basePoints + memoryBonus + speedBonus;
-    const stars = starsFor(drinkPoints);
-
-    state.streak = drinkPoints >= CONFIG.STREAK_THRESHOLD ? state.streak + 1 : 0;
+    state.streak = stars >= 2 ? state.streak + 1 : 0;
     const streakBonus = Math.max(0, state.streak - 1) * CONFIG.STREAK_BONUS;
-    const total = drinkPoints + streakBonus;
+    const total = points + memoryBonus + speedBonus + streakBonus;
     state.shiftScore += total;
     updateHud();
 
@@ -723,22 +766,40 @@ function evaluateDrink() {
         showResultModal({
             stars,
             score: total,
-            comment: state.exploded ? "Shaker wybuchł. Klient dostał resztki." : `${recipe.name}: ${["Fuj…", "Da się wypić.", "Dobre!", "Arcydzieło!"][stars]}`,
-            rows: [
-                { label: "Proporcje", pct: proportionScore },
-                { label: "Wymieszanie", pct: shakeScore },
-                { label: "Lód", pct: iceScore }
-            ],
+            comment: state.exploded ? "Shaker wybuchł, klient dostał resztki." : `${recipe.name}. ${VERDICTS[stars]}`,
+            rows: resultRows(recipe, result),
             bonuses: [
-                { label: "Premia pamięciowa", value: memoryBonus },
-                { label: "Premia za szybkość", value: speedBonus },
-                ...(streakBonus ? [{ label: `Seria x${state.streak}`, value: streakBonus }] : [])
-            ],
+                ["Za drinka", points],
+                ["Z pamięci", memoryBonus],
+                ["Za szybkość", speedBonus],
+                [`Seria x${state.streak}`, streakBonus]
+            ].filter(([, value], i) => i === 0 || value > 0),
             picture: drinkPicture(recipe, state.pouredLiquids, bottleMap(), { ice: state.hasIce, mixed: state.shakeAmount > 20 || !recipe.layered })
         });
         const leave = stars >= 1 ? "leave-happy" : "leave-angry";
         setTimeout(() => els.customer.classList.add(leave), 300);
     });
+}
+
+const VERDICTS = ["Klient odsunął szklankę.", "Da się wypić, ale bez szału.", "Dobra robota.", "Lepiej się nie da."];
+const grade = (rate) => rate >= 0.9 ? "good" : rate >= 0.5 ? "mid" : "bad";
+
+function resultRows(recipe, { rows, shakeRate, iceOk }) {
+    const map = bottleMap();
+    const [lo, hi] = recipe.idealShake;
+    const shake = Math.round(state.shakeAmount);
+    const shakeText = state.exploded ? "wybuch" : shakeRate === 1 ? `${shake}%, w sam raz` : lo === 0 ? `${shake}%, miało być do ${hi}%` : `${shake}%, miało być ${lo}–${hi}%`;
+    const iceText = iceOk ? (recipe.needIce ? "jest" : "bez lodu, dobrze") : recipe.needIce ? "zabrakło" : "niepotrzebny";
+    return [
+        ...rows.map(r => ({
+            label: map[r.id]?.name || r.id,
+            color: map[r.id]?.color,
+            text: r.target ? `${r.actual} z ${r.target} ml` : `${r.actual} ml, niepotrzebne`,
+            grade: grade(r.accuracy)
+        })),
+        { label: "Mieszanie", text: shakeText, grade: grade(shakeRate) },
+        { label: "Lód", text: iceText, grade: iceOk ? "good" : "bad" }
+    ];
 }
 
 function serveAnimation(stars, total) {
@@ -752,6 +813,8 @@ function serveAnimation(stars, total) {
         setTimeout(() => {
             const mood = ["disgust", "neutral", "happy", "delight"][stars];
             setMood(els.customer, mood);
+            els.targetDrinkHint.textContent = servedLine(stars);
+            restartAnim(els.customerBubble, "pop");
             if (stars >= 2) flash(els.customer, "react-joy", 950);
             if (stars === 0) flash(els.customer, "react-yuck", 1000);
             popText(els.fxLayer, cust.x, cust.y - 50, `+${total}`, stars === 0 ? "bad" : "");
@@ -761,7 +824,7 @@ function serveAnimation(stars, total) {
             if (stars === 3) burst(els.fxLayer, cust.x, cust.y - 40, themeColor("--c-accent"), 18, 90);
             play(stars >= 2 ? "good" : stars === 1 ? "ok" : "bad");
             setBartenderMood(stars >= 2 ? "happy" : stars === 1 ? "neutral" : "sad",
-                ["Ups…", "Następnym razem lepiej.", "Dobra robota!", "Mistrzostwo świata!"][stars]);
+                ["Oj…", "Może być.", "No i git!", "Mam to we krwi!"][stars]);
             if (stars >= 2) flash(els.bartender, "cheer", 950);
         }, 480);
 
@@ -787,12 +850,9 @@ function showResultModal({ stars, score = null, title = null, comment, rows = []
 
     const breakdown = $("result-breakdown");
     breakdown.innerHTML =
-        rows.map(r => `<div class="bd-row"><span>${r.label}</span><div class="bd-bar"><i data-w="${r.pct}"></i></div><strong>${r.pct}%</strong></div>`).join("") +
-        bonuses.map(b => `<div class="bd-row bd-bonus"><span>${b.label}</span><span></span><strong>+${b.value}</strong></div>`).join("");
+        rows.map(r => `<div class="bd-row ${r.grade}"><span>${r.color ? swatch(r.color) : ""}${escapeHtml(r.label)}</span><strong>${r.text}</strong></div>`).join("") +
+        (bonuses.length ? `<div class="bd-sum">${bonuses.map(([label, value]) => `<div><span>${label}</span><strong>+${value}</strong></div>`).join("")}</div>` : "");
     breakdown.classList.toggle("hidden", !rows.length);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        breakdown.querySelectorAll(".bd-bar i").forEach(i => { i.style.width = `${i.dataset.w}%`; });
-    }));
 
     els.btnNextOrder.textContent = state.orderNo >= SHIFT_ORDERS ? "Zakończ zmianę" : "Następne zamówienie";
     els.resultModal.classList.remove("hidden");
@@ -1047,6 +1107,7 @@ function setupEventListeners() {
             document.querySelectorAll(".dev-btn").forEach(b => b.classList.remove("active"));
             btn.classList.add("active");
             document.body.className = `${currentLevel().themeClass} layout-${btn.dataset.mode}`;
+            refreshCarousel();
         });
     });
 
@@ -1090,10 +1151,9 @@ function setupEventListeners() {
         showMenu();
     });
 
-    $("carousel-prev").addEventListener("click", () => els.bottlesTrack.scrollBy({ left: -120, behavior: "smooth" }));
-    $("carousel-next").addEventListener("click", () => els.bottlesTrack.scrollBy({ left: 120, behavior: "smooth" }));
+    setupCarousel();
 
-    $("btn-recipes").addEventListener("click", openRecipeDrawer);
+    els.btnRecipes.addEventListener("click", toggleRecipeDrawer);
     $("btn-close-drawer").addEventListener("click", closeRecipeDrawer);
 
     els.btnSensor.addEventListener("click", requestSensorPermission);

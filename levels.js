@@ -7,9 +7,9 @@ export const LEVELS = [
         id: "london",
         name: "Londyn",
         themeClass: "theme-london",
-        neonTitle: "THE CROWN PUB",
+        pub: "The Crown Pub",
         patienceSec: 60,
-        unlockScore: 1800,
+        unlockScore: 2400,
         customers: [
             { name: "Lord Arthur", look: { skin: "#f1cdb4", hair: "#cfc8bd", hairStyle: "short", hat: "tophat", acc: ["monocle", "mustache"], top: "suit", tie: true, outfit: "#3a4350", wrinkles: true } },
             { name: "Detektyw Sherlock", look: { skin: "#eec6a6", hair: "#4a3226", hairStyle: "short", hat: "deerstalker", acc: ["pipe"], top: "coat", outfit: "#8a7350", eye: "#4d6a72" } },
@@ -29,21 +29,21 @@ export const LEVELS = [
             { id: "ice", name: "Kostki Lodu", color: "#ffffff", type: "extra" }
         ],
         recipes: [
-            { name: "Royal Gin & Tonic", hint: "„Coś klasycznego, gorzkawego i orzeźwiającego, proszę.”", liquids: { gin: 60, tonic: 100, lemon: 20 }, needIce: true, idealShake: [0, 20], glass: "highball", garnish: "lemon" },
-            { name: "Rob Roy", hint: "„Mocno, szkocko i z nutą słodyczy. Bez lodu.”", liquids: { whisky: 90, vermouth: 45 }, needIce: false, idealShake: [60, 85], glass: "coupe", garnish: "cherry" },
-            { name: "Whisky Sour", hint: "„Kwaśno-słodko, ale z charakterem.”", liquids: { whisky: 60, lemon: 30, syrup: 20 }, needIce: true, idealShake: [70, 92], glass: "rocks", garnish: "cherry" },
-            { name: "Tom Collins", hint: "„Długi, musujący i lekko cytrusowy.”", liquids: { gin: 50, lemon: 25, syrup: 15, soda: 90 }, needIce: true, idealShake: [30, 50], glass: "highball", garnish: "lemon" },
-            { name: "Negroni", hint: "„Trzy razy po równo i ma być gorzko.”", liquids: { gin: 40, vermouth: 40, bitter: 40 }, needIce: true, idealShake: [25, 45], glass: "rocks", garnish: "orange" },
-            { name: "Bramble", hint: "„Jak spacer po angielskim ogrodzie. Z jeżynami.”", liquids: { gin: 50, lemon: 25, syrup: 10, berry: 15 }, needIce: true, idealShake: [65, 85], glass: "rocks", garnish: "berry" }
+            { name: "Royal Gin & Tonic", liquids: { gin: 60, tonic: 100, lemon: 20 }, needIce: true, idealShake: [0, 20], glass: "highball", garnish: "lemon" },
+            { name: "Rob Roy", liquids: { whisky: 90, vermouth: 45 }, needIce: false, idealShake: [60, 85], glass: "coupe", garnish: "cherry" },
+            { name: "Whisky Sour", liquids: { whisky: 60, lemon: 30, syrup: 20 }, needIce: true, idealShake: [70, 92], glass: "rocks", garnish: "cherry" },
+            { name: "Tom Collins", liquids: { gin: 50, lemon: 25, syrup: 15, soda: 90 }, needIce: true, idealShake: [30, 50], glass: "highball", garnish: "lemon" },
+            { name: "Negroni", liquids: { gin: 40, vermouth: 40, bitter: 40 }, needIce: true, idealShake: [25, 45], glass: "rocks", garnish: "orange" },
+            { name: "Bramble", liquids: { gin: 50, lemon: 25, syrup: 10, berry: 15 }, needIce: true, idealShake: [65, 85], glass: "rocks", garnish: "berry" }
         ]
     },
     {
         id: "hawaii",
         name: "Hawaje",
         themeClass: "theme-hawaii",
-        neonTitle: "ALOHA TIKI BAR",
+        pub: "Aloha Tiki Bar",
         patienceSec: 52,
-        unlockScore: 2100,
+        unlockScore: 2700,
         customers: [
             { name: "Surfer Kai", look: { skin: "#d49a68", hair: "#e3bd62", hairStyle: "long", acc: ["sunglasses"], top: "tee", outfit: "#e08a45" } },
             { name: "Turystka Moana", look: { skin: "#b57a50", hair: "#3a2218", hairStyle: "long", hat: "flower", acc: ["lei", "lips"], top: "dress", outfit: "#2e8f82", lashes: true } },
@@ -63,21 +63,21 @@ export const LEVELS = [
             { id: "ice", name: "Kruszony Lód", color: "#ffffff", type: "extra" }
         ],
         recipes: [
-            { name: "Blue Hawaii", hint: "„Chcę wypić kawałek oceanu!”", liquids: { rum: 50, curacao: 40, pineapple: 90 }, needIce: true, idealShake: [70, 90], glass: "hurricane", garnish: "pineapple" },
-            { name: "Piña Colada", hint: "„Kremowo, tropikalnie i słodko.”", liquids: { rum: 60, pineapple: 90, coconut: 40 }, needIce: true, idealShake: [75, 95], glass: "hurricane", garnish: "umbrella" },
-            { name: "Tropical Sunrise", hint: "„Zachód słońca w szklance. Tylko nie mieszaj kolorów!”", liquids: { grenadine: 15, orange: 110, rum: 40 }, needIce: true, idealShake: [0, 15], layered: true, glass: "highball", garnish: "orange" },
-            { name: "Hawaiian Daiquiri", hint: "„Krótko, kwaśno i owocowo. Bez lodu.”", liquids: { rum: 60, lime: 25, pineapple: 30 }, needIce: false, idealShake: [72, 90], glass: "coupe", garnish: "lime" },
-            { name: "Mai Tai", hint: "„Dwa rumy, bo jeden to za mało.”", liquids: { rum: 30, darkrum: 30, lime: 25, almond: 15 }, needIce: true, idealShake: [70, 88], glass: "rocks", garnish: "mint" },
-            { name: "Painkiller", hint: "„Spaliłem się na raka. Potrzebuję czegoś na ból.”", liquids: { darkrum: 50, pineapple: 90, orange: 25, coconut: 25 }, needIce: true, idealShake: [60, 80], glass: "hurricane", garnish: "umbrella" }
+            { name: "Blue Hawaii", liquids: { rum: 50, curacao: 40, pineapple: 90 }, needIce: true, idealShake: [70, 90], glass: "hurricane", garnish: "pineapple" },
+            { name: "Piña Colada", liquids: { rum: 60, pineapple: 90, coconut: 40 }, needIce: true, idealShake: [75, 95], glass: "hurricane", garnish: "umbrella" },
+            { name: "Tropical Sunrise", liquids: { grenadine: 15, orange: 110, rum: 40 }, needIce: true, idealShake: [0, 15], layered: true, glass: "highball", garnish: "orange" },
+            { name: "Hawaiian Daiquiri", liquids: { rum: 60, lime: 25, pineapple: 30 }, needIce: false, idealShake: [72, 90], glass: "coupe", garnish: "lime" },
+            { name: "Mai Tai", liquids: { rum: 30, darkrum: 30, lime: 25, almond: 15 }, needIce: true, idealShake: [70, 88], glass: "rocks", garnish: "mint" },
+            { name: "Painkiller", liquids: { darkrum: 50, pineapple: 90, orange: 25, coconut: 25 }, needIce: true, idealShake: [60, 80], glass: "hurricane", garnish: "umbrella" }
         ]
     },
     {
         id: "tokyo",
         name: "Tokio",
         themeClass: "theme-tokyo",
-        neonTitle: "CYBER SHIBUYA",
+        pub: "Cyber Shibuya",
         patienceSec: 46,
-        unlockScore: 2300,
+        unlockScore: 3000,
         customers: [
             { name: "Haker Akira", look: { skin: "#eec8a8", hair: "#1f1b26", hairStyle: "spiky", hat: "hood", acc: ["sunglasses"], top: "hoodie", outfit: "#3b3654" } },
             { name: "DJ Yumi", look: { skin: "#f4d3be", hair: "#d9668f", hairStyle: "long", hat: "headphones", acc: ["lips"], top: "tee", outfit: "#6a5cc4", brow: "#8f3f60", lashes: true } },
@@ -96,19 +96,19 @@ export const LEVELS = [
             { id: "ice", name: "Kule Lodu", color: "#ffffff", type: "extra" }
         ],
         recipes: [
-            { name: "Cyber Midori Sour", hint: "„Neonowo zielony i kwaśny jak mój humor.”", liquids: { midori: 60, sake: 40, yuzu: 40 }, needIce: true, idealShake: [72, 90], glass: "rocks", garnish: "cherry" },
-            { name: "Shibuya Matcha Fizz", hint: "„Zielona herbata, ale na imprezę.”", liquids: { sake: 50, matcha: 30, yuzu: 15, soda: 80 }, needIce: true, idealShake: [40, 58], glass: "highball", garnish: "mint" },
-            { name: "Tokyo Highball", hint: "„Wysoki, gazowany, japoński klasyk po pracy.”", liquids: { jwhisky: 50, yuzu: 10, soda: 130 }, needIce: true, idealShake: [0, 12], glass: "highball", garnish: "lemon" },
-            { name: "Sakura Lychee", hint: "„Słodko, kwiatowo i delikatnie. Bez lodu.”", liquids: { lychee: 40, sake: 50, plum: 25, yuzu: 10 }, needIce: false, idealShake: [65, 82], glass: "coupe", garnish: "blossom" },
-            { name: "Kyoto Sour", hint: "„Whisky, ale po naszemu. Śliwka i cytrus.”", liquids: { jwhisky: 60, yuzu: 30, plum: 20 }, needIce: true, idealShake: [70, 86], glass: "rocks", garnish: "lemon" },
-            { name: "Ume Soda", hint: "„Dwa składniki i bąbelki. Błagam, nie wstrząsaj.”", liquids: { plum: 60, soda: 110 }, needIce: true, idealShake: [0, 14], glass: "highball", garnish: "blossom" }
+            { name: "Cyber Midori Sour", liquids: { midori: 60, sake: 40, yuzu: 40 }, needIce: true, idealShake: [72, 90], glass: "rocks", garnish: "cherry" },
+            { name: "Shibuya Matcha Fizz", liquids: { sake: 50, matcha: 30, yuzu: 15, soda: 80 }, needIce: true, idealShake: [40, 58], glass: "highball", garnish: "mint" },
+            { name: "Tokyo Highball", liquids: { jwhisky: 50, yuzu: 10, soda: 130 }, needIce: true, idealShake: [0, 12], glass: "highball", garnish: "lemon" },
+            { name: "Sakura Lychee", liquids: { lychee: 40, sake: 50, plum: 25, yuzu: 10 }, needIce: false, idealShake: [65, 82], glass: "coupe", garnish: "blossom" },
+            { name: "Kyoto Sour", liquids: { jwhisky: 60, yuzu: 30, plum: 20 }, needIce: true, idealShake: [70, 86], glass: "rocks", garnish: "lemon" },
+            { name: "Ume Soda", liquids: { plum: 60, soda: 110 }, needIce: true, idealShake: [0, 14], glass: "highball", garnish: "blossom" }
         ]
     },
     {
         id: "krakow",
         name: "Kraków",
         themeClass: "theme-krakow",
-        neonTitle: "PIWNICA POD SMOKIEM",
+        pub: "Piwnica pod Smokiem",
         patienceSec: 40,
         unlockScore: null,
         customers: [
@@ -132,12 +132,12 @@ export const LEVELS = [
             { id: "ice", name: "Kostki Lodu", color: "#ffffff", type: "extra" }
         ],
         recipes: [
-            { name: "Szarlotka", hint: "„Jak u babci, tylko że w szklance.”", liquids: { grass: 50, apple: 130 }, needIce: true, idealShake: [0, 15], glass: "highball", garnish: "apple" },
-            { name: "Wściekły Pies", hint: "„Mały, warstwowy i ma palić. Bez lodu, bez mieszania!”", liquids: { raspberry: 20, vodka: 40, hot: 5 }, needIce: false, idealShake: [0, 8], layered: true, glass: "shot", garnish: "chili" },
-            { name: "Wiśniowy Sour", hint: "„Ciemnoczerwony, kwaśny, porządnie wstrząśnięty.”", liquids: { cherry: 60, lemon: 30, honey: 15 }, needIce: true, idealShake: [72, 88], glass: "rocks", garnish: "cherry" },
-            { name: "Miodowa Lemoniada", hint: "„Słodko od pszczół, kwaśno od cytryny i z gazem.”", liquids: { honey: 50, lemon: 25, soda: 90 }, needIce: true, idealShake: [30, 46], glass: "highball", garnish: "lemon" },
-            { name: "Pigwowy Hejnał", hint: "„Żółty, elegancki i urwany w pół nuty. Bez lodu.”", liquids: { quince: 50, vodka: 20, apple: 40, lemon: 15 }, needIce: false, idealShake: [66, 82], glass: "coupe", garnish: "lemon" },
-            { name: "Malinowy Krakus", hint: "„Trawa, maliny i bąbelki. Tak pije Kazimierz.”", liquids: { grass: 40, raspberry: 25, lemon: 20, soda: 90 }, needIce: true, idealShake: [38, 54], glass: "highball", garnish: "mint" }
+            { name: "Szarlotka", liquids: { grass: 50, apple: 130 }, needIce: true, idealShake: [0, 15], glass: "highball", garnish: "apple" },
+            { name: "Wściekły Pies", liquids: { raspberry: 20, vodka: 40, hot: 5 }, needIce: false, idealShake: [0, 8], layered: true, glass: "shot", garnish: "chili" },
+            { name: "Wiśniowy Sour", liquids: { cherry: 60, lemon: 30, honey: 15 }, needIce: true, idealShake: [72, 88], glass: "rocks", garnish: "cherry" },
+            { name: "Miodowa Lemoniada", liquids: { honey: 50, lemon: 25, soda: 90 }, needIce: true, idealShake: [30, 46], glass: "highball", garnish: "lemon" },
+            { name: "Pigwowy Hejnał", liquids: { quince: 50, vodka: 20, apple: 40, lemon: 15 }, needIce: false, idealShake: [66, 82], glass: "coupe", garnish: "lemon" },
+            { name: "Malinowy Krakus", liquids: { grass: 40, raspberry: 25, lemon: 20, soda: 90 }, needIce: true, idealShake: [38, 54], glass: "highball", garnish: "mint" }
         ]
     }
 ];

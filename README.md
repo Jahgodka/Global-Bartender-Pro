@@ -21,7 +21,8 @@ Dopisanie `?unlock=all` do adresu odblokowuje wszystkie bary.
 ## Pliki
 
 - `app.js` – logika gry
-- `levels.js` – bary, butelki i przepisy
+- `levels.js`, `dialogs.js` – bary, przepisy i teksty klientów
+- `scoring.js` – punktacja
 - `characters.js`, `scenes.js`, `art.js` – postacie, tła barów, butelki i drinki
 - `fx.js`, `audio.js` – efekty i dźwięki
 - `cloud.js` – ranking w Firestore
